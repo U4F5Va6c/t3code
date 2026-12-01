@@ -101,6 +101,10 @@ jobs:
           apps/server/src/auth/EnvironmentAuth.test.ts
           apps/server/src/auth/McpOAuth.test.ts
           apps/server/src/issue/IssueService.test.ts
+          apps/server/src/issue/IssueTrackerConnections.test.ts
+          apps/server/src/issue/IssueTrackerHostLive.test.ts
+          packages/issue-tracker-jira/src/server/JiraIssueTracker.test.ts
+          packages/issue-tracker-linear/src/server/LinearIssueTracker.test.ts
           apps/server/src/git/linkCreatedPullRequest.test.ts
           apps/server/src/pullRequest/PullRequestService.test.ts
           apps/server/src/pullRequest/PullRequestReviewGuideService.test.ts
@@ -116,6 +120,7 @@ jobs:
           apps/server/src/sourceControl/SourceControlProviderRegistry.test.ts
           apps/server/src/sourceControl/SourceControlRepositoryService.test.ts
           apps/web/src/components/settings/ProviderSettingsForm.test.ts
+          apps/web/src/components/settings/ConnectionsSettings.logic.test.ts
           scripts/lib/brand-assets.test.ts
           scripts/resolve-nightly-release.test.ts
           scripts/build-desktop-artifact.test.ts
@@ -134,6 +139,8 @@ jobs:
           apps/web/src/components/desktopUpdate.logic.test.ts
           apps/web/src/components/sidebar/updateEverything.logic.test.ts
           apps/mobile/src/features/settings/environment-maintenance.test.ts
+      - name: Test MR creation when the follow-up lookup fails
+        run: vp test run apps/server/src/git/GitManager.test.ts -t "lookup after creation fails"
       - name: Install Chromium for web browser tests
         run: node apps/web/node_modules/playwright/cli.js install --with-deps --only-shell chromium
       - name: Test Source Control review behavior in Chromium

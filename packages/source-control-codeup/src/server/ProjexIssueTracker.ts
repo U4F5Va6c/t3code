@@ -134,9 +134,9 @@ const makeTracker = Effect.gen(function* () {
   const credential = host.credentials
     .get(KIND)
     .pipe(
-      Effect.flatMap((token) =>
-        Option.isSome(token)
-          ? Effect.succeed(token.value === null ? undefined : Redacted.make(token.value))
+      Effect.flatMap((stored) =>
+        Option.isSome(stored)
+          ? Effect.succeed(stored.value === null ? undefined : Redacted.make(stored.value.token))
           : Effect.fail(
               failure("readCredential", "unauthenticated", "Connect ProjeX in Settings."),
             ),
@@ -242,7 +242,7 @@ const makeTracker = Effect.gen(function* () {
       },
     },
     parseIssueUrl,
-    probeCredential: (token) => probeLogin(Redacted.make(token)),
+    probeCredential: ({ token }) => probeLogin(Redacted.make(token)),
     probeEnvironmentLogin: Effect.gen(function* () {
       const organizations = yield* environmentOrganizations;
       if (organizations.length === 0) return yield* probeLogin();

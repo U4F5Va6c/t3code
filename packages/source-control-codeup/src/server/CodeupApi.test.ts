@@ -133,7 +133,7 @@ describe("Codeup API and driver", () => {
         const issueTracker = yield* ProjexIssueTracker.make;
         const login = yield* source === "existing"
           ? issueTracker.probeEnvironmentLogin
-          : issueTracker.probeCredential("projex-token");
+          : issueTracker.probeCredential({ token: "projex-token", fields: {} });
         expect(login).toEqual({
           account: "Author",
           scopes: [{ key: "org-a/space-a", name: "Organization / Project" }],
@@ -183,7 +183,10 @@ describe("Codeup API and driver", () => {
       }).pipe(
         Effect.provideService(IssueTrackerHost.IssueTrackerHost, {
           credentials: {
-            get: () => Effect.succeedSome(source === "existing" ? null : "projex-token"),
+            get: () =>
+              Effect.succeedSome(
+                source === "existing" ? null : { token: "projex-token", fields: {} },
+              ),
           },
         }),
         Effect.provide(layer),

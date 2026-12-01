@@ -7,16 +7,16 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import type * as Option from "effect/Option";
 
-import type { IssueTrackerApi, IssueTrackerError } from "./IssueTracker.ts";
+import type { IssueTrackerApi, IssueTrackerCredential, IssueTrackerError } from "./IssueTracker.ts";
 
 export class IssueTrackerHost extends Context.Service<
   IssueTrackerHost,
   {
     readonly credentials: {
-      /** None is disconnected, some(null) uses the environment login, and a string is a token. */
+      /** None is disconnected, some(null) uses the environment login. */
       readonly get: (
         tracker: IssueTrackerKind,
-      ) => Effect.Effect<Option.Option<string | null>, IssueTrackerError>;
+      ) => Effect.Effect<Option.Option<IssueTrackerCredential | null>, IssueTrackerError>;
     };
   }
 >()("@t3tools/source-control-core/server/IssueTrackerHost") {}

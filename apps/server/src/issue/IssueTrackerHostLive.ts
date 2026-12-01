@@ -8,8 +8,12 @@
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 import type { IssueTrackerAccountId, IssueTrackerKind } from "@t3tools/contracts";
-import { IssueTrackerError } from "@t3tools/source-control-core/server/IssueTracker";
+import {
+  IssueTrackerError,
+  type IssueTrackerCredential,
+} from "@t3tools/source-control-core/server/IssueTracker";
 import * as IssueTrackerHost from "@t3tools/source-control-core/server/IssueTrackerHost";
 
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
@@ -24,18 +28,33 @@ export function issueTrackerSecretName(
     : `issue-tracker-${kind}-account-${accountId}-token`;
 }
 
-const encoder = new TextEncoder();
+const StoredCredential = Schema.fromJsonString(
+  Schema.Struct({ token: Schema.String, fields: Schema.Record(Schema.String, Schema.String) }),
+);
+const decodeStored = Schema.decodeUnknownOption(StoredCredential);
+const encodeStored = Schema.encodeSync(StoredCredential);
 const decoder = new TextDecoder();
+const encoder = new TextEncoder();
 
 // This byte cannot occur in a legacy token encoded as UTF-8.
 const environmentLoginMarker = 0xff;
 
-export function encodeIssueTrackerCredential(token: string | null): Uint8Array {
-  return token === null ? Uint8Array.of(environmentLoginMarker) : encoder.encode(token);
+/**
+ * Token-only credentials retain their original UTF-8 encoding; trackers with extra fields use JSON.
+ */
+export function encodeIssueTrackerCredential(
+  credential: IssueTrackerCredential | null,
+): Uint8Array {
+  if (credential === null) return Uint8Array.of(environmentLoginMarker);
+  return encoder.encode(
+    Object.keys(credential.fields).length === 0 ? credential.token : encodeStored(credential),
+  );
 }
 
-export function decodeIssueTrackerCredential(bytes: Uint8Array): string | null {
-  return bytes.length === 1 && bytes[0] === environmentLoginMarker ? null : decoder.decode(bytes);
+export function decodeIssueTrackerCredential(bytes: Uint8Array): IssueTrackerCredential | null {
+  if (bytes.length === 1 && bytes[0] === environmentLoginMarker) return null;
+  const text = decoder.decode(bytes);
+  return Option.getOrElse(decodeStored(text), () => ({ token: text, fields: {} }));
 }
 
 const make = Effect.gen(function* () {

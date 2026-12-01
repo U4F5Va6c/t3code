@@ -16,20 +16,26 @@ import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import * as IssueTrackerBindings from "../persistence/IssueTrackerBindings.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as IssueTrackerConnections from "./IssueTrackerConnections.ts";
+import { issueTrackerSecretName } from "./IssueTrackerHostLive.ts";
 import * as IssueTrackerRegistry from "./IssueTrackerRegistry.ts";
 
 const LINEAR = IssueTrackerKind.make("linear");
+const PROJEX = IssueTrackerKind.make("projex");
 
 describe("IssueTrackerConnections", () => {
   it.effect("keeps each account's key and bindings apart, and no key past its account", () => {
-    const secrets = new Map<string, string>();
+    const secrets = new Map<string, Uint8Array>();
     const probing = Deferred.makeUnsafe<void>();
     const released = Deferred.makeUnsafe<void>();
     let random = 0;
     const tracker = {
       kind: LINEAR,
-      standalone: { tracker: LINEAR, host: "linear.app" },
-      probeCredential: (token: string) =>
+      standalone: {
+        tracker: LINEAR,
+        host: "linear.app",
+        credential: { label: "API key", helpUrl: null },
+      },
+      probeCredential: ({ token }: { readonly token: string }) =>
         token === "bad"
           ? Effect.fail(
               new IssueTrackerError({
@@ -46,6 +52,16 @@ describe("IssueTrackerConnections", () => {
               { account: `user-${token}`, scopes: [] },
             ),
     } as unknown as StandaloneIssueTrackerApi;
+    const projex = {
+      ...tracker,
+      kind: PROJEX,
+      standalone: {
+        ...tracker.standalone,
+        tracker: PROJEX,
+        credential: { label: "Personal access token", helpUrl: null, reuseEnvironmentLogin: true },
+      },
+      probeEnvironmentLogin: Effect.succeed({ account: "yunxiao-user", scopes: [] }),
+    } satisfies StandaloneIssueTrackerApi;
     const layer = IssueTrackerConnections.layer.pipe(
       Layer.provideMerge(IssueTrackerBindings.layer),
       Layer.provideMerge(
@@ -53,17 +69,11 @@ describe("IssueTrackerConnections", () => {
           SqlitePersistence.layerMemory,
           Layer.succeed(
             IssueTrackerRegistry.IssueTrackerRegistry,
-            IssueTrackerRegistry.fromTrackers([tracker]),
+            IssueTrackerRegistry.fromTrackers([tracker, projex]),
           ),
           Layer.mock(ServerSecretStore.ServerSecretStore)({
-            get: (name) =>
-              Effect.succeed(
-                Option.map(Option.fromNullishOr(secrets.get(name)), (value) =>
-                  new TextEncoder().encode(value),
-                ),
-              ),
-            set: (name, value) =>
-              Effect.sync(() => void secrets.set(name, new TextDecoder().decode(value))),
+            get: (name) => Effect.sync(() => Option.fromNullishOr(secrets.get(name))),
+            set: (name, value) => Effect.sync(() => void secrets.set(name, value)),
             remove: (name) => Effect.sync(() => void secrets.delete(name)),
           }),
           Layer.succeed(
@@ -75,6 +85,14 @@ describe("IssueTrackerConnections", () => {
     );
     return Effect.gen(function* () {
       const connections = yield* IssueTrackerConnections.IssueTrackerConnections;
+      yield* connections.connect({ tracker: PROJEX, source: "environment" });
+      expect(secrets.get(issueTrackerSecretName(PROJEX))).toEqual(Uint8Array.of(0xff));
+      expect(
+        (yield* connections.list).trackers.find((entry) => entry.tracker === PROJEX),
+      ).toMatchObject({ account: "yunxiao-user", usesEnvironmentLogin: true });
+      yield* connections.connect({ tracker: PROJEX, token: null });
+      expect(secrets.has(issueTrackerSecretName(PROJEX))).toBe(false);
+
       yield* connections.connect({ tracker: LINEAR, token: "work" });
       const { accountId } = yield* connections.connect({
         tracker: LINEAR,
@@ -83,7 +101,11 @@ describe("IssueTrackerConnections", () => {
       });
 
       // The first account keeps the name it was saved under before accounts existed.
-      expect(Object.fromEntries(secrets)).toEqual({
+      expect(
+        Object.fromEntries(
+          [...secrets].map(([name, value]) => [name, new TextDecoder().decode(value)]),
+        ),
+      ).toEqual({
         "issue-tracker-bGluZWFy-token": "work",
         [`issue-tracker-bGluZWFy-account-${accountId}-token`]: "home",
       });
