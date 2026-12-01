@@ -139,6 +139,8 @@ jobs:
           apps/web/src/components/desktopUpdate.logic.test.ts
           apps/web/src/components/sidebar/updateEverything.logic.test.ts
           apps/mobile/src/features/settings/environment-maintenance.test.ts
+      - name: Test MR creation when the follow-up lookup fails
+        run: vp test run apps/server/src/git/GitManager.test.ts -t "lookup after creation fails"
       - name: Install Chromium for web browser tests
         run: node apps/web/node_modules/playwright/cli.js install --with-deps --only-shell chromium
       - name: Test Source Control review behavior in Chromium
