@@ -101,6 +101,10 @@ jobs:
           apps/server/src/auth/EnvironmentAuth.test.ts
           apps/server/src/auth/McpOAuth.test.ts
           apps/server/src/issue/IssueService.test.ts
+          apps/server/src/issue/IssueTrackerConnections.test.ts
+          apps/server/src/issue/IssueTrackerHostLive.test.ts
+          packages/issue-tracker-jira/src/server/JiraIssueTracker.test.ts
+          packages/issue-tracker-linear/src/server/LinearIssueTracker.test.ts
           apps/server/src/git/linkCreatedPullRequest.test.ts
           apps/server/src/pullRequest/PullRequestService.test.ts
           apps/server/src/pullRequest/PullRequestReviewGuideService.test.ts
@@ -116,6 +120,7 @@ jobs:
           apps/server/src/sourceControl/SourceControlProviderRegistry.test.ts
           apps/server/src/sourceControl/SourceControlRepositoryService.test.ts
           apps/web/src/components/settings/ProviderSettingsForm.test.ts
+          apps/web/src/components/settings/ConnectionsSettings.logic.test.ts
           scripts/lib/brand-assets.test.ts
           scripts/resolve-nightly-release.test.ts
           scripts/build-desktop-artifact.test.ts

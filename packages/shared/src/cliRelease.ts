@@ -159,7 +159,7 @@ function hasCodeupReleaseAssets(release: {
   );
 }
 
-/** Draft assets are not downloadable. */
+/** Draft assets are not publicly downloadable; include them only when authenticated. */
 export function newestCliReleaseVersion(
   releases: ReadonlyArray<{
     readonly tag_name: string;
@@ -167,9 +167,10 @@ export function newestCliReleaseVersion(
     readonly assets?: ReadonlyArray<{ readonly name: string }> | undefined;
   }>,
   channel: CliReleaseChannel,
+  options?: { readonly includeDrafts?: boolean },
 ): string | undefined {
   for (const release of releases) {
-    if (release.draft) continue;
+    if (release.draft && (channel === "codeup" || options?.includeDrafts !== true)) continue;
     if (channel === "codeup" && !hasCodeupReleaseAssets(release)) continue;
     const version = /^v(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$/.exec(release.tag_name)?.[1];
     if (version === undefined) continue;
