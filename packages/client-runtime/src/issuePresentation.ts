@@ -1,6 +1,21 @@
-import type { IssueDetail, IssueEvent } from "@t3tools/contracts";
+import type { IssueActor, IssueDetail, IssueEvent, IssueSummary } from "@t3tools/contracts";
 import { mFallback, msg } from "gt-i18n";
 import type { MFunctionType } from "gt-i18n/types";
+
+export function issueScopeLabel({
+  tracker,
+  scope,
+  scopeName,
+}: Pick<IssueSummary, "scope" | "scopeName"> & { tracker: string }): string | null {
+  return scopeName ?? (tracker === "projex" ? null : scope);
+}
+
+export function issueActorDisplayName(
+  tracker: string,
+  actor: IssueActor | null,
+): string | undefined {
+  return tracker === "projex" ? actor?.name?.trim() || undefined : undefined;
+}
 
 /** "completed" → "Completed"; a reason the tracker spells with a dash reads as words. */
 function issueCloseReasonLabel(reason: string): string {

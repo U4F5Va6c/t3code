@@ -1,4 +1,5 @@
 import type { EnvironmentIssueEntry } from "@t3tools/client-runtime/issue-list";
+import { issueActorDisplayName, issueScopeLabel } from "@t3tools/client-runtime/issue-presentation";
 import { MessageSquareIcon } from "lucide-react";
 import { memo } from "react";
 
@@ -41,6 +42,7 @@ function IssueRowImpl({
   onSelect: (entry: IssueRowTarget) => void;
 }) {
   const tracker = issueTrackerPresentation(entry.tracker);
+  const scopeLabel = issueScopeLabel(entry);
   return (
     <div
       className={cn(
@@ -68,6 +70,7 @@ function IssueRowImpl({
                     <PullRequestActorAvatar
                       key={assignee.login}
                       actor={assignee}
+                      displayName={issueActorDisplayName(entry.tracker, assignee)}
                       className="ring-1 ring-background"
                     />
                   ))}
@@ -83,14 +86,18 @@ function IssueRowImpl({
           }
           meta={
             <>
-              <PullRequestRowAuthor actor={entry.author} provider={entry.tracker} />
+              <PullRequestRowAuthor
+                actor={entry.author}
+                provider={entry.tracker}
+                displayName={issueActorDisplayName(entry.tracker, entry.author)}
+              />
               {showTracker ? (
                 <span className="inline-flex shrink-0 items-center gap-1">
                   <tracker.Icon aria-hidden className="size-3" />
                   <span className="sr-only">{tracker.providerName}</span>
                 </span>
               ) : null}
-              {showScope ? <span className="truncate">{entry.scope}</span> : null}
+              {showScope && scopeLabel ? <span className="truncate">{scopeLabel}</span> : null}
               {environmentLabel ? <span className="truncate">{environmentLabel}</span> : null}
               {entry.labels.length > 0 ? (
                 <span className="hidden min-w-0 items-center gap-1 @xl/issue-row-meta:flex">

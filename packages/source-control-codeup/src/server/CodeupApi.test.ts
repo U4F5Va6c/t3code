@@ -97,9 +97,9 @@ describe("Codeup API and driver", () => {
         serialNumber: "TEAM-12",
         subject: "Example task",
         categoryId: "Task",
-        space: { id: "space-a" },
+        space: { id: "space-a", name: "项目名称" },
         creator: { id: "author", name: "Author" },
-        assignedTo: null,
+        assignedTo: { id: "assignee", name: "李四" },
         status: { name: "Done", displayName: "已完成" },
         statusStageId: "4",
         gmtCreate: 1000,
@@ -143,16 +143,25 @@ describe("Codeup API and driver", () => {
           ...target,
           involvement: "all",
           state: "closed",
+          assignee: "assignee",
           sort: "updated",
           limit: 10,
         });
         expect(page).toMatchObject({
-          items: [{ key: "TEAM-12", state: { category: "closed", closeReason: "completed" } }],
+          items: [
+            {
+              key: "TEAM-12",
+              scopeName: "项目名称",
+              assignees: [{ login: "assignee", name: "李四" }],
+              state: { category: "closed", closeReason: "completed" },
+            },
+          ],
           nextCursor: null,
         });
         const detail = yield* issueTracker.getIssue({ ...target, key: "TEAM-12" });
         expect(detail).toMatchObject({
           url: "https://devops.aliyun.com/projex/task/TEAM-12",
+          scopeName: "项目名称",
           body: "Details",
           comments: [{ body: "A comment" }],
           viewerPermissions: { comment: false, setState: false },

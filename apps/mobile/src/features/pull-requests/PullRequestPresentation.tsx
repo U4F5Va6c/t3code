@@ -49,14 +49,16 @@ export function PullRequestConflictBadge(props: { readonly surfaceClassName: str
 
 export function PullRequestAvatar(props: {
   readonly actor: PullRequestActor | null;
+  readonly displayName?: string | undefined;
   readonly size?: number;
 }) {
   const size = props.size ?? 24;
+  const label = props.displayName ?? props.actor?.login;
   return props.actor?.avatarUrl ? (
     <Image
       source={{ uri: props.actor.avatarUrl }}
       recyclingKey={props.actor.avatarUrl}
-      accessibilityLabel={props.actor.login}
+      accessibilityLabel={label}
       style={{ width: size, height: size, borderRadius: size / 2 }}
       cachePolicy="memory-disk"
     />
@@ -66,7 +68,7 @@ export function PullRequestAvatar(props: {
       style={{ width: size, height: size }}
     >
       <Text className="font-t3-medium text-foreground-muted" style={{ fontSize: size * 0.45 }}>
-        {props.actor ? [...props.actor.login][0]?.toUpperCase() : "?"}
+        {label ? [...label][0]?.toUpperCase() : "?"}
       </Text>
     </View>
   );

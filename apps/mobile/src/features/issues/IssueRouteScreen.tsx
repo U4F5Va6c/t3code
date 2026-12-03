@@ -1,6 +1,10 @@
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import { StackActions, useNavigation, type StaticScreenProps } from "@react-navigation/native";
-import { issueEventSentence } from "@t3tools/client-runtime/issue-presentation";
+import {
+  issueActorDisplayName,
+  issueEventSentence,
+  issueScopeLabel,
+} from "@t3tools/client-runtime/issue-presentation";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
 import { createIssueCommentPager } from "@t3tools/client-runtime/state/issues";
 import { visibleLinkedThreads } from "@t3tools/client-runtime/state/threads";
@@ -156,6 +160,7 @@ function IssueIdentity(props: {
 }) {
   const gt = useGT();
   const { issue, access } = props;
+  const authorName = issueActorDisplayName(issue.tracker, issue.author);
   const canLabel = access?.labels === true;
   const canAssign = access?.assignees === true;
   return (
@@ -170,9 +175,9 @@ function IssueIdentity(props: {
         {issue.title}
       </Text>
       <View className="flex-row items-center gap-2">
-        <PullRequestAvatar actor={issue.author} size={20} />
+        <PullRequestAvatar actor={issue.author} displayName={authorName} size={20} />
         <Text className="min-w-0 flex-1 text-xs font-t3-medium" numberOfLines={1}>
-          {issue.author?.login ?? gt("Unknown author")}
+          {authorName ?? issue.author?.login ?? gt("Unknown author")}
         </Text>
         <Text className="shrink text-right text-2xs text-foreground-muted" numberOfLines={1}>
           {issue.closedAt ? (
@@ -223,12 +228,15 @@ function IssueIdentity(props: {
             <T context="no assignees">none</T>
           </Text>
         ) : null}
-        {issue.assignees.map((actor) => (
-          <View key={actor.login} className="flex-row items-center gap-1.5">
-            <PullRequestAvatar actor={actor} size={18} />
-            <Text className="text-xs font-t3-medium">{actor.login}</Text>
-          </View>
-        ))}
+        {issue.assignees.map((actor) => {
+          const displayName = issueActorDisplayName(issue.tracker, actor);
+          return (
+            <View key={actor.login} className="flex-row items-center gap-1.5">
+              <PullRequestAvatar actor={actor} displayName={displayName} size={18} />
+              <Text className="text-xs font-t3-medium">{displayName ?? actor.login}</Text>
+            </View>
+          );
+        })}
         {canAssign ? (
           <Chip
             label={
@@ -383,6 +391,7 @@ function IssueCommentCard(props: {
   const gt = useGT();
   const messages = useMessages();
   const { comment } = props;
+  const displayName = issueActorDisplayName(props.params.tracker, comment.author);
   return (
     <View
       className={
@@ -392,9 +401,9 @@ function IssueCommentCard(props: {
       }
     >
       <View accessible accessibilityRole="header" className="flex-row items-center gap-2">
-        <PullRequestAvatar actor={comment.author} size={22} />
+        <PullRequestAvatar actor={comment.author} displayName={displayName} size={22} />
         <Text className="min-w-0 flex-1 text-sm font-t3-medium" numberOfLines={1}>
-          {comment.author?.login ?? gt("Unknown author")}
+          {displayName ?? comment.author?.login ?? gt("Unknown author")}
         </Text>
         {comment.internal ? (
           <Text className="text-2xs font-t3-medium text-warning-foreground">
@@ -616,6 +625,12 @@ function IssueRoute({ params }: { readonly params: IssueParams }) {
         ? CHAT_CONTENT_MAX_WIDTH
         : undefined;
   const url = issue?.url;
+  const scopeLabel = issueScopeLabel(issue ?? params);
+  const subtitle = connected
+    ? scopeLabel
+    : scopeLabel
+      ? gt("{scope} · Offline", { scope: scopeLabel })
+      : gt("Offline");
   return (
     <PullRequestMarkdownRepository
       params={{
@@ -629,7 +644,7 @@ function IssueRoute({ params }: { readonly params: IssueParams }) {
       <View className="flex-1 bg-screen">
         <AppBar
           title={issue?.displayKey ?? params.issueKey}
-          subtitle={connected ? params.scope : gt("{scope} · Offline", { scope: params.scope })}
+          subtitle={subtitle}
           onBack={layout.usesSplitView ? undefined : returnToList}
           menus={[
             {

@@ -1,4 +1,5 @@
 import type { IssueListEntry } from "@t3tools/contracts";
+import { issueActorDisplayName, issueScopeLabel } from "@t3tools/client-runtime/issue-presentation";
 import { T, useGT, useMessages, Var } from "gt-react";
 import { ExternalLinkIcon } from "lucide-react";
 
@@ -38,7 +39,7 @@ export function IssueDetailGhost({ seed }: { seed?: IssueListEntry | null }) {
             </span>
             <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
               <tracker.Icon aria-hidden className="mr-1 inline size-3 align-[-2px]" />
-              {seed.scope}
+              {issueScopeLabel(seed)}
             </span>
             <Button
               size="icon-xs"
@@ -52,7 +53,10 @@ export function IssueDetailGhost({ seed }: { seed?: IssueListEntry | null }) {
           {/* Leaves room for the edit button, so the title wraps the same once loaded. */}
           <h2 className="pr-7 text-base font-semibold leading-snug">{seed.title}</h2>
           <PullRequestMetaLine className="text-xs text-muted-foreground">
-            <PullRequestActorLabel actor={seed.author} />
+            <PullRequestActorLabel
+              actor={seed.author}
+              displayName={issueActorDisplayName(seed.tracker, seed.author)}
+            />
             <span>
               <T>
                 opened <Var>{formatRelativeTimeLabel(seed.createdAt, undefined, messages)}</Var>
@@ -90,7 +94,11 @@ export function IssueDetailGhost({ seed }: { seed?: IssueListEntry | null }) {
               </span>
             ) : null}
             {seed.assignees.map((actor) => (
-              <PullRequestActorLabel key={actor.login} actor={actor} />
+              <PullRequestActorLabel
+                key={actor.login}
+                actor={actor}
+                displayName={issueActorDisplayName(seed.tracker, actor)}
+              />
             ))}
           </div>
         </>

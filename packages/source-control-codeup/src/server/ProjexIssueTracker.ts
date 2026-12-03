@@ -35,7 +35,7 @@ const WorkItem = Schema.Struct({
   serialNumber: Id,
   subject: TrimmedNonEmptyString,
   categoryId: Schema.Literals(CATEGORIES),
-  space: Schema.Struct({ id: Id }),
+  space: Schema.Struct({ id: Id, name: Text }),
   creator: Schema.NullOr(Person),
   assignedTo: Schema.NullOr(Person),
   status: Schema.Struct({ name: TrimmedNonEmptyString, displayName: Text }),
@@ -112,9 +112,11 @@ const iso = (value: number) => DateTime.formatIso(DateTime.makeUnsafe(value));
 function summary(item: typeof WorkItem.Type): TrackerIssueSummary {
   const status = state(item);
   const assignee = actor(item.assignedTo);
+  const scopeName = item.space.name?.trim();
   return {
     key: item.serialNumber,
     displayKey: item.serialNumber,
+    ...(scopeName ? { scopeName } : {}),
     title: item.subject,
     url: `https://${HOST}/projex/${item.categoryId.toLowerCase()}/${item.serialNumber}`,
     author: actor(item.creator),
