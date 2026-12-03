@@ -55,8 +55,8 @@ export function SecretMapField({
                 type="password"
                 autoComplete="off"
                 value=""
-                placeholder={gt("Stored secret, enter a new value to replace")}
-                aria-label={gt("Token for {name}", { name: entryKey })}
+                placeholder={gt`Stored secret, enter a new value to replace`}
+                aria-label={gt`Token for ${{ name: entryKey }}`}
                 spellCheck={false}
                 onCommit={(next) => {
                   if (next.trim()) onChange({ ...entries, [entryKey]: next.trim() });
@@ -67,7 +67,7 @@ export function SecretMapField({
               type="button"
               size="icon-micro"
               variant="ghost-destructive"
-              aria-label={gt("Remove {name}", { name: entryKey })}
+              aria-label={gt`Remove ${{ name: entryKey }}`}
               onClick={() => {
                 const next = { ...entries };
                 delete next[entryKey];
@@ -84,8 +84,8 @@ export function SecretMapField({
               id={`${id}-key`}
               size="sm"
               value={key}
-              placeholder={keyPlaceholder ?? gt("Name")}
-              aria-label={keyPlaceholder ?? gt("Secret name")}
+              placeholder={keyPlaceholder ?? gt`Name`}
+              aria-label={keyPlaceholder ?? gt`Secret name`}
               spellCheck={false}
               onChange={(event) => setKey(event.target.value)}
             />
@@ -97,8 +97,8 @@ export function SecretMapField({
               type="password"
               autoComplete="off"
               value={secret}
-              placeholder={gt("Token")}
-              aria-label={gt("New token")}
+              placeholder={gt`Token`}
+              aria-label={gt`New token`}
               spellCheck={false}
               onChange={(event) => setSecret(event.target.value)}
             />

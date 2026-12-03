@@ -31,6 +31,7 @@ const { autoUpdaterMock, appMock, installerMock } = vi.hoisted(() => ({
 vi.mock("electron-updater", () => ({
   autoUpdater: autoUpdaterMock,
   AppImageUpdater: vi.fn(),
+  DebUpdater: vi.fn(),
 }));
 
 vi.mock("electron", () => ({ app: appMock }));

@@ -240,7 +240,7 @@ function shellCommandArgumentIndex(
   let commandMode = false;
   for (let index = start; index < tokens.length; index += 1) {
     const option = tokens[index]!;
-    if (option === "--") return commandMode ? index + 1 : null;
+    if (option === "--" || option === "-") return commandMode ? index + 1 : null;
     if (!/^[-+]/.test(option)) return commandMode ? index : null;
     // zsh and ksh attach `-o` names (`-onoclobber`), which end the bundle.
     const attachesName = shell === "zsh" || shell === "ksh";
@@ -494,7 +494,7 @@ function tokenizeShellCommand(command: string): string[] | null {
   let escaping = false;
   let inBackticks = false;
   let substitutionDepth = 0;
-  let parameterExpansionDepth = 0;
+  const parameterExpansionSubstitutionDepths: number[] = [];
   let tokenStarted = false;
   let tokenHasQuotes = false;
 
@@ -565,39 +565,43 @@ function tokenizeShellCommand(command: string): string[] | null {
       tokenStarted = true;
       continue;
     }
+    const inParameterWord = parameterExpansionSubstitutionDepths.at(-1) === substitutionDepth;
     if (character === "$" && input[index + 1] === "{") {
       current += "${";
-      parameterExpansionDepth += 1;
+      parameterExpansionSubstitutionDepths.push(substitutionDepth);
       tokenStarted = true;
       index += 1;
       continue;
     }
-    if (character === "{" && parameterExpansionDepth > 0) {
+    if (character === "{" && inParameterWord) {
       current += character;
-      parameterExpansionDepth += 1;
+      parameterExpansionSubstitutionDepths.push(substitutionDepth);
       tokenStarted = true;
       continue;
     }
-    if (character === "}" && parameterExpansionDepth > 0) {
+    if (character === "}" && inParameterWord) {
       current += character;
-      parameterExpansionDepth -= 1;
+      parameterExpansionSubstitutionDepths.pop();
       tokenStarted = true;
       continue;
     }
-    if (character === "$" && input[index + 1] === "(") {
-      current += "$(";
+    if (
+      (character === "$" || (inParameterWord && (character === "<" || character === ">"))) &&
+      input[index + 1] === "("
+    ) {
+      current += `${character}(`;
       substitutionDepth += 1;
       tokenStarted = true;
       index += 1;
       continue;
     }
-    if (character === "(") {
+    if (character === "(" && !inParameterWord) {
       current += character;
       substitutionDepth += 1;
       tokenStarted = true;
       continue;
     }
-    if (character === ")" && substitutionDepth > 0) {
+    if (character === ")" && !inParameterWord && substitutionDepth > 0) {
       current += character;
       substitutionDepth -= 1;
       tokenStarted = true;
@@ -624,7 +628,7 @@ function tokenizeShellCommand(command: string): string[] | null {
     }
     if (
       substitutionDepth === 0 &&
-      parameterExpansionDepth === 0 &&
+      parameterExpansionSubstitutionDepths.length === 0 &&
       tokenStarted &&
       (((character === "<" || character === ">") &&
         (tokenHasQuotes || !REDIRECTION_TOKEN_PREFIX.test(current))) ||
@@ -635,7 +639,7 @@ function tokenizeShellCommand(command: string): string[] | null {
       tokenHasQuotes = false;
     }
     if (hasWordSeparator(character)) {
-      if (substitutionDepth > 0 || parameterExpansionDepth > 0) {
+      if (substitutionDepth > 0 || parameterExpansionSubstitutionDepths.length > 0) {
         current += character;
         tokenStarted = true;
         continue;
@@ -657,7 +661,7 @@ function tokenizeShellCommand(command: string): string[] | null {
     escaping ||
     inBackticks ||
     substitutionDepth > 0 ||
-    parameterExpansionDepth > 0
+    parameterExpansionSubstitutionDepths.length > 0
   ) {
     return null;
   }
@@ -674,6 +678,7 @@ type ShellCommandSplit = {
 type Heredoc = {
   readonly delimiter: string;
   readonly stripTabs: boolean;
+  readonly quoted: boolean;
 };
 
 type ShellSeparator = {
@@ -713,15 +718,18 @@ function readHeredocDelimiter(
   let delimiter = "";
   let quote: '"' | "'" | null = null;
   let escaping = false;
+  let quoted = false;
   for (; index < command.length; index += 1) {
     const character = command[index]!;
     if (escaping) {
+      if (quote === '"' && !'$`"\\\n'.includes(character)) delimiter += "\\";
       delimiter += character;
       escaping = false;
       continue;
     }
     if (character === "\\" && quote !== "'") {
       escaping = true;
+      quoted = true;
       continue;
     }
     if (quote !== null) {
@@ -731,6 +739,7 @@ function readHeredocDelimiter(
     }
     if (character === '"' || character === "'") {
       quote = character;
+      quoted = true;
       continue;
     }
     if (/\s/u.test(character) || ";&|<>()".includes(character)) break;
@@ -738,7 +747,7 @@ function readHeredocDelimiter(
   }
 
   if (index === wordStart || quote !== null || escaping) return null;
-  return { heredoc: { delimiter, stripTabs }, end: index };
+  return { heredoc: { delimiter, stripTabs, quoted }, end: index };
 }
 
 function heredocBodyEnd(
@@ -749,16 +758,23 @@ function heredocBodyEnd(
   let cursor = start;
   for (const heredoc of heredocs) {
     let foundDelimiter = false;
+    let continued = "";
     while (cursor <= command.length) {
       const newlineIndex = command.indexOf("\n", cursor);
       const lineEnd = newlineIndex === -1 ? command.length : newlineIndex;
-      const line = command.slice(cursor, lineEnd).replace(/\r$/u, "");
+      const rawLine = command.slice(cursor, lineEnd);
+      // Shells drop a backslash-newline in an unquoted body, so a physical line alone
+      // does not end it. bash and zsh match the joined line and dash does not, so a
+      // delimiter formed across a continuation leaves the body end unknown.
+      const line = continued + rawLine.replace(/\r$/u, "");
       const comparableLine = heredoc.stripTabs ? line.replace(/^\t+/u, "") : line;
       cursor = newlineIndex === -1 ? command.length : newlineIndex + 1;
       if (comparableLine === heredoc.delimiter) {
+        if (continued !== "") return null;
         foundDelimiter = true;
         break;
       }
+      continued = !heredoc.quoted && /(?<!\\)(?:\\\\)*\\$/u.test(rawLine) ? line.slice(0, -1) : "";
       if (newlineIndex === -1) break;
     }
     if (!foundDelimiter) return null;
@@ -783,7 +799,7 @@ function splitFirstShellCommand(command: string): ShellCommandSplit {
   let inBackticks = false;
   let inComment = false;
   let substitutionDepth = 0;
-  let parameterExpansionDepth = 0;
+  const parameterExpansionSubstitutionDepths: number[] = [];
   const heredocs: Heredoc[] = [];
   const comments: ShellCommentRange[] = [];
   let commentStart = 0;
@@ -846,8 +862,10 @@ function splitFirstShellCommand(command: string): ShellCommandSplit {
       inBackticks = true;
       continue;
     }
+    const inParameterWord = parameterExpansionSubstitutionDepths.at(-1) === substitutionDepth;
     if (
       character === "#" &&
+      !inParameterWord &&
       (index === 0 || hasWordSeparator(command[index - 1]!) || ";&|(".includes(command[index - 1]!))
     ) {
       inComment = true;
@@ -855,27 +873,35 @@ function splitFirstShellCommand(command: string): ShellCommandSplit {
       continue;
     }
     if (character === "$" && command[index + 1] === "{") {
-      parameterExpansionDepth += 1;
+      parameterExpansionSubstitutionDepths.push(substitutionDepth);
       index += 1;
       continue;
     }
-    if (character === "{" && parameterExpansionDepth > 0) {
-      parameterExpansionDepth += 1;
+    if (character === "{" && inParameterWord) {
+      parameterExpansionSubstitutionDepths.push(substitutionDepth);
       continue;
     }
-    if (character === "}" && parameterExpansionDepth > 0) {
-      parameterExpansionDepth -= 1;
+    if (character === "}" && inParameterWord) {
+      parameterExpansionSubstitutionDepths.pop();
       continue;
     }
-    if (character === "(") {
+    if (
+      (character === "$" || character === "<" || character === ">") &&
+      command[index + 1] === "("
+    ) {
+      substitutionDepth += 1;
+      index += 1;
+      continue;
+    }
+    if (character === "(" && !inParameterWord) {
       substitutionDepth += 1;
       continue;
     }
-    if (character === ")" && substitutionDepth > 0) {
+    if (character === ")" && !inParameterWord && substitutionDepth > 0) {
       substitutionDepth -= 1;
       continue;
     }
-    if (substitutionDepth > 0 || parameterExpansionDepth > 0) continue;
+    if (substitutionDepth > 0 || parameterExpansionSubstitutionDepths.length > 0) continue;
 
     if (character === "<" && command[index + 1] === "<") {
       if (command[index + 2] === "<") {
@@ -1815,7 +1841,7 @@ export function withVisibleControlCharacters(text: string): string {
 function withoutShellWrapper(command: string): string {
   const trimmed = command.trim();
   const split = splitFirstShellCommand(trimmed);
-  if (split.remainingCommand !== null) return trimmed;
+  if (split.remainingCommand !== null || split.separator !== null) return trimmed;
   const joined = trimmed.includes("\\\n") ? withoutShellLineContinuations(trimmed, false) : trimmed;
   let tokens = tokenizeShellCommand(joined);
   const executable = tokens?.[0]?.split(/[\\/]/u).at(-1)?.toLowerCase();
