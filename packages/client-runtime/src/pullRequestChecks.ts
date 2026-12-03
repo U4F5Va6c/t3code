@@ -1,10 +1,10 @@
 import type { PullRequestCheck, PullRequestChecks, PullRequestDetail } from "@t3tools/contracts";
 import { mFallback, msg } from "gt-i18n";
-import type { MFunctionType } from "gt-i18n/types";
+import type { M } from "gt-i18n";
 
 export function pendingPullRequestCheckLabel(
   check: Pick<PullRequestCheck, "pendingReason">,
-  resolve: MFunctionType = mFallback,
+  resolve: M = mFallback,
 ) {
   switch (check.pendingReason) {
     case "not-run":
@@ -12,15 +12,15 @@ export function pendingPullRequestCheckLabel(
     case "queued":
       return resolve(msg("Queued"));
     case "unknown":
-      return resolve(msg("Pending", { $context: "CI check status" }));
+      return resolve(msg({ context: "CI check status" })`Pending`);
     default:
-      return resolve(msg("Running", { $context: "CI check status" }));
+      return resolve(msg({ context: "CI check status" })`Running`);
   }
 }
 
 export function summarizePendingPullRequestChecks(
   checks: ReadonlyArray<PullRequestCheck>,
-  resolve: MFunctionType = mFallback,
+  resolve: M = mFallback,
 ) {
   const counts = new Map<NonNullable<PullRequestCheck["pendingReason"]> | "running", number>();
   for (const check of checks) {
@@ -32,13 +32,13 @@ export function summarizePendingPullRequestChecks(
   return Array.from(counts, ([reason, count]) => {
     switch (reason) {
       case "not-run":
-        return resolve(msg("{count} of {total} not run", { count, total }));
+        return resolve(msg`${{ count }} of ${{ total }} not run`);
       case "queued":
-        return resolve(msg("{count} of {total} queued", { count, total }));
+        return resolve(msg`${{ count }} of ${{ total }} queued`);
       case "unknown":
-        return resolve(msg("{count} of {total} pending", { count, total }));
+        return resolve(msg`${{ count }} of ${{ total }} pending`);
       case "running":
-        return resolve(msg("{pending} of {total} running", { pending: count, total }));
+        return resolve(msg`${{ pending: count }} of ${{ total }} running`);
     }
   }).join(" · ");
 }
