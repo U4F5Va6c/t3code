@@ -1,5 +1,10 @@
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
-import { issueEventSentence, issueWriteAccess } from "@t3tools/client-runtime/issue-presentation";
+import {
+  issueActorDisplayName,
+  issueEventSentence,
+  issueScopeLabel,
+  issueWriteAccess,
+} from "@t3tools/client-runtime/issue-presentation";
 import { createIssueCommentPager } from "@t3tools/client-runtime/state/issues";
 import {
   issueAssigneeHeld,
@@ -522,6 +527,7 @@ export function IssueDetailPanel({
   const canReact = access.react;
   const otherStates = access.states;
   const tracker = issueTrackerPresentation(detail.tracker);
+  const scopeLabel = issueScopeLabel(detail);
   const currentState = issueStatePresentation(detail.state);
 
   const host = reference.host === undefined ? {} : { host: reference.host };
@@ -665,9 +671,11 @@ export function IssueDetailPanel({
       >
         <div className="px-4 pb-1">
           <PullRequestDetailTitleRow className="h-7 gap-1 text-sm sm:text-xs">
-            <span className="min-w-0 truncate font-medium text-muted-foreground">
-              {detail.scope}
-            </span>
+            {scopeLabel ? (
+              <span className="min-w-0 truncate font-medium text-muted-foreground">
+                {scopeLabel}
+              </span>
+            ) : null}
             <InlineButton
               className={cn("shrink-0 font-medium", currentState.toneClassName)}
               aria-label={gt("Open {issue} on {provider}", {
@@ -774,7 +782,10 @@ export function IssueDetailPanel({
           )}
 
           <PullRequestMetaLine className="mt-2 min-h-5 text-xs text-muted-foreground">
-            <PullRequestActorLabel actor={detail.author} />
+            <PullRequestActorLabel
+              actor={detail.author}
+              displayName={issueActorDisplayName(detail.tracker, detail.author)}
+            />
             <span>
               <T>
                 opened <Var>{formatRelativeTimeLabel(detail.createdAt, undefined, messages)}</Var>
@@ -840,7 +851,11 @@ export function IssueDetailPanel({
                   </span>
                 ) : (
                   detail.assignees.map((actor) => (
-                    <PullRequestActorLabel key={actor.login} actor={actor} />
+                    <PullRequestActorLabel
+                      key={actor.login}
+                      actor={actor}
+                      displayName={issueActorDisplayName(detail.tracker, actor)}
+                    />
                   ))
                 )}
                 {detail.capabilities.assignees ? (
@@ -972,7 +987,10 @@ export function IssueDetailPanel({
                 >
                   <h3>
                     <PullRequestMetaLine className="text-xs text-muted-foreground">
-                      <PullRequestActorLabel actor={item.comment.author} />
+                      <PullRequestActorLabel
+                        actor={item.comment.author}
+                        displayName={issueActorDisplayName(detail.tracker, item.comment.author)}
+                      />
                       {item.comment.internal ? (
                         <Badge size="sm" variant="warning">
                           {gt("Internal note")}

@@ -1,6 +1,7 @@
-import { EnvironmentId, type IssueDetail } from "@t3tools/contracts";
+import { EnvironmentId, IssueTrackerKind, type IssueDetail } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
+import type { Atom as QueryAtom } from "effect/reactivity/Atom";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
@@ -54,6 +55,19 @@ const detail = vi.hoisted(() => ({
   linkedPullRequests: [],
 })) as unknown as IssueDetail;
 
+const projex = vi.hoisted(() => ({
+  ...detail,
+  tracker: "projex",
+  host: "devops.aliyun.com",
+  scope: "org-id/space-id",
+  scopeName: "项目名称",
+  key: "TEAM-12",
+  displayKey: "TEAM-12",
+  url: "https://devops.aliyun.com/projex/task/TEAM-12",
+  author: { login: "6a1b2c3", name: "张三", avatarUrl: null },
+  assignees: [{ login: "6d4e5f6", name: "李四", avatarUrl: null }],
+})) as unknown as IssueDetail;
+
 const state = vi.hoisted(() => ({
   openLink: vi.fn(async () => {}),
   comment: vi.fn(async (_value: unknown): Promise<AsyncResult.AsyncResult<void, string>> =>
@@ -77,9 +91,9 @@ vi.mock(import("~/state/issues"), async (original) => {
   const { Atom } = await import("effect/reactivity");
   const actual = await original();
   const detailAtom = Atom.make(AsyncResult.success(detail));
-  const serviceDeskDetail = {
+  const serviceDeskDetail: IssueDetail = {
     ...detail,
-    tracker: "jira",
+    tracker: IssueTrackerKind.make("jira"),
     host: "example.atlassian.net",
     scope: "SUP",
     key: "SUP-12",
@@ -98,6 +112,11 @@ vi.mock(import("~/state/issues"), async (original) => {
       url: "https://example.atlassian.net/browse/SUP-13",
     }),
   );
+  const details = new Map<string, QueryAtom<AsyncResult.AsyncResult<IssueDetail>>>([
+    [serviceDeskDetail.key, serviceDeskAtom],
+    ["SUP-13", otherIssueAtom],
+    [projex.key, Atom.make(AsyncResult.success(projex))],
+  ]);
   const candidatesAtom = Atom.make(
     AsyncResult.success({
       labels: [
@@ -117,11 +136,7 @@ vi.mock(import("~/state/issues"), async (original) => {
     issueEnvironment: {
       ...actual.issueEnvironment,
       detail: (({ input }: { input: { key: string } }) =>
-        input.key === "SUP-12"
-          ? serviceDeskAtom
-          : input.key === "SUP-13"
-            ? otherIssueAtom
-            : detailAtom) as never,
+        details.get(input.key) ?? detailAtom) as never,
       candidates: (() => candidatesAtom) as never,
       comment: { ...actual.issueEnvironment.comment, permissionAtom: () => allowed },
     },
@@ -129,6 +144,7 @@ vi.mock(import("~/state/issues"), async (original) => {
 });
 
 import { RightPanelSheet } from "../RightPanelSheet";
+import { IssueDetailGhost } from "./IssueDetailGhost";
 import { IssueDetailPanel } from "./IssueDetailPanel";
 
 const reference = {
@@ -161,6 +177,33 @@ describe("IssueDetailPanel", () => {
     expect(click.defaultPrevented).toBe(true);
     expect(state.openLink).toHaveBeenCalledOnce();
     expect(state.openLink).toHaveBeenCalledWith(url, { event: expect.anything() });
+  });
+
+  it("shows ProjeX project and people names and opens the original work item", async () => {
+    state.openLink.mockClear();
+    const environmentId = EnvironmentId.make("env-1");
+    const reference = {
+      projectId: projex.projectId,
+      tracker: IssueTrackerKind.make("projex"),
+      scope: projex.scope,
+      key: projex.key,
+    };
+    await using screen = await render(<IssueDetailGhost seed={projex} />);
+    await expect.element(screen.getByText("项目名称", { exact: true })).toBeVisible();
+    await expect.element(screen.getByText("张三", { exact: true })).toBeVisible();
+
+    await screen.rerender(<IssueDetailPanel environmentId={environmentId} reference={reference} />);
+
+    await expect.element(screen.getByText("项目名称", { exact: true })).toBeVisible();
+    await expect.element(screen.getByText("张三", { exact: true })).toBeVisible();
+    await expect.element(screen.getByText("李四", { exact: true })).toBeVisible();
+    await expect.element(screen.getByText("张", { exact: true })).toBeVisible();
+    expect(screen.container).not.toHaveTextContent(projex.scope);
+    expect(screen.container).not.toHaveTextContent("6a1b2c3");
+    expect(screen.container).not.toHaveTextContent("6d4e5f6");
+
+    await screen.getByRole("link", { name: "Open TEAM-12 on ProjeX" }).click();
+    expect(state.openLink).toHaveBeenCalledWith(projex.url, { event: expect.anything() });
   });
 
   it("opens a comment's timestamp through the link-target setting, not a popup", async () => {

@@ -474,12 +474,14 @@ export function PullRequestReviewOutcomeBadge({
 
 export function PullRequestActorAvatar({
   actor,
+  displayName,
   className,
 }: {
   actor: PullRequestActor | null;
+  displayName?: string | undefined;
   className?: string;
 }) {
-  const login = actor?.login ?? "ghost";
+  const label = displayName ?? actor?.login ?? "ghost";
   const avatarUrl = actor?.avatarUrl ?? null;
   const [failedAvatarUrl, setFailedAvatarUrl] = useState<string | null>(null);
   return avatarUrl === null || failedAvatarUrl === avatarUrl ? (
@@ -490,7 +492,7 @@ export function PullRequestActorAvatar({
         className,
       )}
     >
-      {[...login][0]?.toUpperCase()}
+      {[...label][0]?.toUpperCase()}
     </span>
   ) : (
     <img
@@ -506,6 +508,7 @@ export function PullRequestActorAvatar({
 
 export function PullRequestActorLabel({
   actor,
+  displayName,
   provider,
   className,
   variant = "label",
@@ -514,6 +517,7 @@ export function PullRequestActorLabel({
   threadRef = null,
 }: {
   actor: PullRequestActor | null;
+  displayName?: string | undefined;
   provider?: string | undefined;
   className?: string;
   variant?: "label" | "avatar";
@@ -526,13 +530,14 @@ export function PullRequestActorLabel({
   const login = actor?.login ?? "ghost";
   const label = (
     <span className={cn("flex min-w-0 items-baseline", variant === "label" && "gap-1.5")}>
-      <PullRequestActorAvatar actor={actor} className="self-center" />
+      <PullRequestActorAvatar actor={actor} displayName={displayName} className="self-center" />
       <span className={variant === "label" ? "truncate font-medium text-foreground" : "sr-only"}>
-        {provider !== undefined
-          ? sourceControlActorLabel(provider, actor)
-          : profileUrl === null
-            ? actor?.name || login
-            : login}
+        {displayName ??
+          (provider !== undefined
+            ? sourceControlActorLabel(provider, actor)
+            : profileUrl === null
+              ? actor?.name || login
+              : login)}
       </span>
     </span>
   );
@@ -563,7 +568,8 @@ export function PullRequestActorLabel({
       }
       label={
         <>
-          {actor?.name && actor.name !== login ? `${actor.name} (@${login})` : login}
+          {displayName ??
+            (actor?.name && actor.name !== login ? `${actor.name} (@${login})` : login)}
           {profileUrl ? ` · ${gt("Open profile")}` : ""}
         </>
       }

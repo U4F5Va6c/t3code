@@ -1,4 +1,5 @@
 import type { PreviewCard as PreviewCardPrimitive } from "@base-ui/react/preview-card";
+import { issueActorDisplayName, issueScopeLabel } from "@t3tools/client-runtime/issue-presentation";
 import type { EnvironmentId, IssueDetail, IssueRef } from "@t3tools/contracts";
 import { T, Var } from "gt-react";
 import { useRef, useState, type ComponentPropsWithoutRef, type ReactElement } from "react";
@@ -78,16 +79,19 @@ function IssuePreviewCardBody({ detail }: { detail: IssueDetail }) {
   const state = issueStatePresentation(detail.state);
   const createdAt = <RelativeTime timestamp={detail.createdAt} />;
   const author = detail.author;
+  const scopeLabel = issueScopeLabel(detail);
+  const displayName = issueActorDisplayName(detail.tracker, author);
   const authorLabel =
-    author === null
+    displayName ??
+    (author === null
       ? "ghost"
       : author.name && author.name !== author.login
         ? `${author.name} (@${author.login})`
-        : author.login;
+        : author.login);
   return (
     <div className="min-w-0">
       <div className="flex min-w-0 items-center gap-1.5 text-2xs text-muted-foreground">
-        <span className="min-w-0 truncate">{detail.scope}</span>
+        {scopeLabel ? <span className="min-w-0 truncate">{scopeLabel}</span> : null}
         <span className="shrink-0">{detail.displayKey}</span>
         <span aria-hidden>·</span>
         <span className="inline-flex shrink-0 items-center gap-1">
@@ -99,7 +103,7 @@ function IssuePreviewCardBody({ detail }: { detail: IssueDetail }) {
         {detail.title}
       </p>
       <div className="mt-2 flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-        <PullRequestActorAvatar actor={author} className="size-4" />
+        <PullRequestActorAvatar actor={author} displayName={displayName} className="size-4" />
         <span className="min-w-0 truncate">{authorLabel}</span>
         <span aria-hidden>·</span>
         <span className="shrink-0">
