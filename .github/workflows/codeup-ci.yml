@@ -217,7 +217,7 @@ jobs:
       - name: Build Mac standalone backend
         if: needs.resolve.outputs.build == 'true'
         env:
-          VP_NODE_VERSION: "26.13.1"
+          VP_NODE_VERSION: "26.14.0"
         run: |
           node apps/server/scripts/cli.ts build-exe --verbose
           mkdir -p "$RUNNER_TEMP/cli-resource-monitor/darwin-arm64"
@@ -291,7 +291,7 @@ jobs:
       - name: Build and verify standalone backend
         # The upstream CLI archive bundles libatomic and sets its relative RUNPATH.
         env:
-          VP_NODE_VERSION: "26.13.1"
+          VP_NODE_VERSION: "26.14.0"
         run: |
           sudo apt-get update
           sudo apt-get install -y patchelf libatomic1
