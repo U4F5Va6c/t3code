@@ -92,19 +92,20 @@ describe("DesktopUpdates", () => {
     const targetVersion = "0.0.46-codeup.20261014.43";
     const harness = makeHarness({
       appVersion,
-      installRecord: JSON.stringify({ fromVersion: appVersion, targetVersion }),
+      installRecord: JSON.stringify({ fromVersion: appVersion, targetVersion, startedAt: 1_000 }),
     });
     return Effect.scoped(
       Effect.gen(function* () {
+        yield* TestClock.setTime(31_000);
         const updates = yield* DesktopUpdates.DesktopUpdates;
         yield* updates.configure;
+        assert.equal((yield* updates.getState).notAppliedVersion, targetVersion);
         assert.equal((yield* updates.getState).channel, "codeup");
         assert.equal((yield* updates.getState).enabled, true);
         assert.equal((yield* updates.setChannel("nightly")).channel, "codeup");
         assert.equal((yield* updates.setChannel("latest")).channel, "codeup");
-        assert.equal((yield* updates.getState).notAppliedVersion, targetVersion);
       }),
-    ).pipe(Effect.provide(harness.layer));
+    ).pipe(Effect.provide(Layer.merge(TestClock.layer(), harness.layer)));
   });
 
   it.effect("updates Linux .deb installs and leaves other non-AppImage installs off", () =>

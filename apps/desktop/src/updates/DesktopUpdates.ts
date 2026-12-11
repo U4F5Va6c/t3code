@@ -881,6 +881,8 @@ export const make = Effect.gen(function* () {
       yield* removeInstallRecord;
       return { version, pendingMs: 0 };
     }
+    // The Codeup installer reopens the app after replacement or rollback.
+    if (isCodeupPreviewVersion(environment.appVersion)) return { version, pendingMs: 0 };
     const { startedAt } = record.value;
     const now = DateTime.toEpochMillis(yield* DateTime.now);
     const pendingMs =
