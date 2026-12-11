@@ -92,19 +92,20 @@ describe("DesktopUpdates", () => {
     const targetVersion = "0.0.46-codeup.20261014.43";
     const harness = makeHarness({
       appVersion,
-      installRecord: JSON.stringify({ fromVersion: appVersion, targetVersion }),
+      installRecord: JSON.stringify({ fromVersion: appVersion, targetVersion, startedAt: 1_000 }),
     });
     return Effect.scoped(
       Effect.gen(function* () {
+        yield* TestClock.setTime(31_000);
         const updates = yield* DesktopUpdates.DesktopUpdates;
         yield* updates.configure;
+        assert.equal((yield* updates.getState).notAppliedVersion, targetVersion);
         assert.equal((yield* updates.getState).channel, "codeup");
         assert.equal((yield* updates.getState).enabled, true);
         assert.equal((yield* updates.setChannel("nightly")).channel, "codeup");
         assert.equal((yield* updates.setChannel("latest")).channel, "codeup");
-        assert.equal((yield* updates.getState).notAppliedVersion, targetVersion);
       }),
-    ).pipe(Effect.provide(harness.layer));
+    ).pipe(Effect.provide(Layer.merge(TestClock.layer(), harness.layer)));
   });
 
   it.effect("updates Linux .deb installs and leaves other non-AppImage installs off", () =>
@@ -557,6 +558,30 @@ describe("DesktopUpdates", () => {
         const state = yield* updates.getState;
         assert.equal(state.status, "available");
         assert.equal(state.notAppliedVersion, "1.2.4");
+      }),
+    ).pipe(Effect.provide(Layer.merge(TestClock.layer(), harness.layer)));
+  });
+
+  // regression: #52086 a launch while the Windows installer was still running flagged a failure
+  it.effect("waits for a recent install to finish before flagging it as not applied", () => {
+    const harness = makeHarness({
+      installRecord: JSON.stringify({
+        fromVersion: "1.2.3",
+        targetVersion: "1.2.4",
+        startedAt: 1_000,
+      }),
+    });
+
+    return Effect.scoped(
+      Effect.gen(function* () {
+        yield* TestClock.setTime(31_000);
+        const updates = yield* DesktopUpdates.DesktopUpdates;
+        yield* updates.configure;
+        assert.isUndefined((yield* updates.getState).notAppliedVersion);
+        assert.isDefined(harness.previousInstallRecord());
+
+        yield* TestClock.adjust("5 minutes");
+        assert.equal((yield* updates.getState).notAppliedVersion, "1.2.4");
       }),
     ).pipe(Effect.provide(Layer.merge(TestClock.layer(), harness.layer)));
   });
