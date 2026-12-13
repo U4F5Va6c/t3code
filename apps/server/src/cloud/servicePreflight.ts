@@ -1,11 +1,11 @@
+import { CODEUP_PREVIEW, isCodeupPreviewVersion } from "@t3tools/shared/codeupPreview";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import packageJson from "../../package.json" with { type: "json" };
-import { BUILD_MIGRATION_HEAD, recordedMigrations } from "../persistence/databaseMigrationHead.ts";
-import { skippedV2Migrations } from "../persistence/Migrations.ts";
-import { reconciledV2PreviewHistory } from "../persistence/reconcileV2PreviewMigration.ts";
+import { recordedMigrations } from "../persistence/databaseMigrationHead.ts";
+import { checkMigrationHistory } from "../persistence/Migrations.ts";
 import type * as ProcessRunner from "../processRunner.ts";
 import {
   pinnedRuntimeCommand,
@@ -14,6 +14,7 @@ import {
   PinnedRuntimePreflightBlockedError,
 } from "./pinnedRuntime.ts";
 import {
+  compareExactServiceVersions,
   isSupportedLauncherProtocol,
   SERVICE_LAUNCHER_PROTOCOL,
   type SupportedLauncherProtocol,
@@ -44,6 +45,15 @@ export function runServicePreflight(input: {
   const version = input.version ?? packageJson.version;
   const { launcherProtocol } = input;
   if (!isSupportedLauncherProtocol(launcherProtocol)) {
+    const recovery = isCodeupPreviewVersion(version)
+      ? [
+          `On the server machine, download the matching Codeup server archive from https://github.com/${CODEUP_PREVIEW.repository}/releases/tag/v${encodeURIComponent(version)}.`,
+          "Verify its checksum, extract it, and run `t3 service install` using the extracted executable.",
+        ]
+      : [
+          `On the server machine, install this exact CLI: \`curl -fsSL https://t3.codes/install.sh | T3CODE_VERSION=${version} sh\`.`,
+          `Check that \`t3 --version\` prints ${version} and that \`which -a t3\` lists no older t3 (such as an npm or nvm install) first, then run \`~/.local/bin/t3 service install\` (the installer's default path).`,
+        ];
     return {
       status: "blocked",
       version,
@@ -51,8 +61,7 @@ export function runServicePreflight(input: {
       // reinstall itself and report success, so name the exact install and the path check.
       reason: [
         `The installed service launcher speaks protocol ${launcherProtocol}, but t3@${version} requires protocol ${SERVICE_LAUNCHER_PROTOCOL}.`,
-        `On the server machine, install this exact CLI: \`curl -fsSL https://t3.codes/install.sh | T3CODE_VERSION=${version} sh\`.`,
-        `Check that \`t3 --version\` prints ${version} and that \`which -a t3\` lists no older t3 (such as an npm or nvm install) first, then run \`~/.local/bin/t3 service install\` (the installer's default path).`,
+        ...recovery,
         "Updating the desktop app does not update this CLI, and `t3 service update` only repairs the service with whichever CLI runs it.",
       ].join(" "),
     };
@@ -66,28 +75,9 @@ export function runServicePreflight(input: {
       reason: `Could not read this database to confirm t3@${version} supports it.`,
     };
   }
-  const newer = recorded
-    .filter(({ id }) => id > BUILD_MIGRATION_HEAD)
-    .map(({ id, name }) => `${id}_${name}`);
-  if (newer.length > 0) {
-    return {
-      status: "blocked",
-      version,
-      reason: `This database has migrations that t3@${version} does not know: ${newer.join(", ")}. A newer build wrote them, and running t3@${version} on this database is not safe. Stay on the newer release, or wait for a release that includes these migrations.`,
-    };
-  }
-
-  // Startup reconciles V2 preview ids before it checks the history, so check what it will see.
-  const reconciled = reconciledV2PreviewHistory(recorded);
-  const incompatible =
-    reconciled === null ? ["an unexpected V2 preview history"] : skippedV2Migrations(reconciled);
-  if (incompatible.length > 0) {
-    return {
-      status: "blocked",
-      version,
-      reason: `This database has incompatible migration history: ${incompatible.join(", ")}. Start the build that wrote it, or report this migration history so an upgrade path can be added.`,
-    };
-  }
+  if ("message" in recorded) return { status: "blocked", version, reason: recorded.message };
+  const { reason } = checkMigrationHistory(recorded);
+  if (reason) return { status: "blocked", version, reason };
 
   return { status: "ready", version, launcherProtocol };
 }
@@ -124,8 +114,15 @@ export const runStagedServicePreflight = Effect.fn("cloud.service_preflight.run_
     readonly runtime: PinnedRuntimePaths;
     readonly targetVersion: string;
     readonly databasePath: string;
-    readonly launcherProtocol: SupportedLauncherProtocol;
+    readonly launcherProtocol?: SupportedLauncherProtocol;
   }) {
+    // Local installs bring their own launcher. Older builds may predate protocol 4,
+    // but every stable release since 0.0.43 accepts 3.
+    const launcherProtocol =
+      input.launcherProtocol ??
+      (compareExactServiceVersions(input.targetVersion, packageJson.version) < 0
+        ? 3
+        : SERVICE_LAUNCHER_PROTOCOL);
     const step = "running the staged service preflight";
     const command = pinnedRuntimeCommand(input.runtime);
     const result = yield* input.runner
@@ -137,7 +134,7 @@ export const runStagedServicePreflight = Effect.fn("cloud.service_preflight.run_
           "--database-path",
           input.databasePath,
           "--launcher-protocol",
-          String(input.launcherProtocol),
+          String(launcherProtocol),
         ],
         timeout: PREFLIGHT_TIMEOUT,
       })
@@ -156,7 +153,7 @@ export const runStagedServicePreflight = Effect.fn("cloud.service_preflight.run_
           new PinnedRuntimeInstallError({ step: "decoding the staged service preflight", cause }),
       ),
     );
-    const preflight = decodeServicePreflightResult(parsed, input.launcherProtocol);
+    const preflight = decodeServicePreflightResult(parsed, launcherProtocol);
     if (preflight === undefined || preflight.version !== input.targetVersion) {
       return yield* new PinnedRuntimeInstallError({
         step: "verifying the staged service preflight",

@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- This Electron boundary stages a native bundle and detaches an installer that must outlive the app's Effect scopes.
+// oxlint-disable effecttsgo/node-builtin-import -- This Electron boundary stages a native bundle and detaches an installer that must outlive the app's Effect scopes.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";

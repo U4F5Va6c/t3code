@@ -79,10 +79,7 @@ jobs:
         run: vp run knip:check
 
       - name: Check
-        run: vp check
-
-      - name: Typecheck
-        run: vpr typecheck
+        run: vpr check
 
       - name: Test source control packages
         run: >-
@@ -129,6 +126,7 @@ jobs:
           apps/desktop/src/app/DesktopLinuxUrlHandler.test.ts
           apps/web/src/branding.test.ts
           apps/server/src/cloud/bootService.test.ts
+          apps/server/src/cloud/servicePreflight.test.ts
           apps/server/src/cloud/selfUpdate.test.ts
           apps/server/src/cloud/pinnedRuntime.test.ts
           apps/server/src/serviceLauncher.test.ts
@@ -147,6 +145,9 @@ jobs:
         run: >-
           vp run --filter @t3tools/web test
           src/components/pullRequest/usePullRequestReviewDrafts.browser.test.ts
+          src/components/issue/IssueDetailPanel.browser.test.tsx
+          src/components/pullRequest/PullRequestReviewAnnotation.browser.test.tsx
+          src/components/pullRequest/PullRequestDetailPanel.permissions.browser.test.tsx
           src/components/pullRequest/PullRequestCodeTab.browser.test.tsx
           src/components/pullRequest/PullRequestSummaryTab.browser.test.tsx
       - name: Test Fork sync and atomic release publication

@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- These native integration fixtures compile, sign and replace inert apps in temporary folders.
+// oxlint-disable effecttsgo/node-builtin-import -- These native integration fixtures compile, sign and replace inert apps in temporary folders.
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Effect from "effect/Effect";
 import * as NodeChildProcess from "node:child_process";

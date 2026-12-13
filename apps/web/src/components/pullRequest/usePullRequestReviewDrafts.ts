@@ -64,6 +64,10 @@ export function hasUnreviewedDraftHead(
   );
 }
 
+export function usePersistedReviewDraftSnapshot(key: string) {
+  return usePlatformDrafts((state) => state.snapshots[key]);
+}
+
 export function usePullRequestReviewDrafts(
   environmentId: EnvironmentId,
   reference: PullRequestRef,
@@ -77,7 +81,7 @@ export function usePullRequestReviewDrafts(
   const { projectId, host, repository, number, expectedAccountId } = reference;
   const stableRef = { projectId, host, repository, number, expectedAccountId };
   const local = usePendingReviewComments(reference);
-  const snapshot = usePlatformDrafts((state) => state.snapshots[key]);
+  const snapshot = usePersistedReviewDraftSnapshot(key);
   const canWrite = useAtomValue(
     pullRequestEnvironment.createReviewDraft.permissionAtom(environmentId),
   );

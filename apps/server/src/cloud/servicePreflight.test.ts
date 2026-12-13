@@ -6,11 +6,8 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 
-import {
-  BUILD_MIGRATION_HEAD,
-  databaseMigrationHead,
-} from "../persistence/databaseMigrationHead.ts";
-import { migrationManifest } from "../persistence/Migrations.ts";
+import { databaseMigrationHead } from "../persistence/databaseMigrationHead.ts";
+import { BUILD_MIGRATION_HEAD, migrationManifest } from "../persistence/Migrations.ts";
 
 import { runServicePreflight } from "./servicePreflight.ts";
 import { SERVICE_LAUNCHER_PROTOCOL } from "./serviceProtocol.ts";
@@ -33,6 +30,19 @@ it.each([1])("blocks legacy launcher protocol %i with exact recovery steps", (la
   expect(reason).toContain("which -a t3");
 });
 
+it("points a Codeup server with a legacy launcher at the Fork release", () => {
+  const version = "0.1.17-codeup.20261213.42";
+  const result = runServicePreflight({
+    databasePath: "/missing/state.sqlite",
+    launcherProtocol: 1,
+    version,
+  });
+  expect(result).toMatchObject({ status: "blocked", version });
+  const reason = result.status === "blocked" ? result.reason : "";
+  expect(reason).toContain(`https://github.com/U4F5Va6c/t3code/releases/tag/v${version}`);
+  expect(reason).not.toContain("https://t3.codes/install.sh");
+});
+
 // regression: #34502 every installed launcher was protocol 3, so protocol 4 blocked every remote update
 it.each([3, SERVICE_LAUNCHER_PROTOCOL])(
   "is ready under launcher protocol %i and reports it back",
@@ -49,6 +59,46 @@ it.each([3, SERVICE_LAUNCHER_PROTOCOL])(
 );
 
 it.layer(NodeServices.layer)("service preflight database", (it) => {
+  it.effect("allows a staged update to transfer the legacy Codeup migration", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const databasePath = path.join(
+        yield* fs.makeTempDirectoryScoped({ prefix: "t3-codeup-preflight-" }),
+        "statev2.sqlite",
+      );
+      using db = new NodeSqlite.DatabaseSync(databasePath);
+      db.exec(
+        "CREATE TABLE effect_sql_migrations (migration_id INTEGER PRIMARY KEY, name TEXT); CREATE TABLE work_item_creation_receipts (item_id TEXT)",
+      );
+      const insert = db.prepare("INSERT INTO effect_sql_migrations VALUES (?, ?)");
+      for (const [id, name] of migrationManifest) {
+        if (id >= 62) break;
+        insert.run(id, name);
+      }
+      insert.run(62, "WorkItemCreationReceipts");
+
+      const preflight = () =>
+        runServicePreflight({ databasePath, launcherProtocol: SERVICE_LAUNCHER_PROTOCOL });
+      expect(preflight().status).toBe("ready");
+      const rowAt62 = db.prepare("SELECT name FROM effect_sql_migrations WHERE migration_id = 62");
+      expect(rowAt62.get()).toEqual({ name: "WorkItemCreationReceipts" });
+
+      db.exec("DROP TABLE work_item_creation_receipts");
+      expect(preflight()).toMatchObject({
+        status: "blocked",
+        reason: expect.stringContaining("WorkItemCreationReceipts migration is missing its table"),
+      });
+      db.exec(
+        "UPDATE effect_sql_migrations SET name = 'UnknownForkMigration' WHERE migration_id = 62",
+      );
+      expect(preflight()).toMatchObject({
+        status: "blocked",
+        reason: expect.stringContaining("UnknownForkMigration"),
+      });
+    }),
+  );
+
   it.effect("blocks a database that a newer build migrated", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
@@ -61,8 +111,8 @@ it.layer(NodeServices.layer)("service preflight database", (it) => {
       db.exec("CREATE TABLE effect_sql_migrations (migration_id INTEGER PRIMARY KEY, name TEXT)");
       const insert = db.prepare("INSERT INTO effect_sql_migrations VALUES (?, ?)");
       for (const [id, name] of migrationManifest) insert.run(id, name);
-      const preflight = () =>
-        runServicePreflight({ databasePath, launcherProtocol: SERVICE_LAUNCHER_PROTOCOL });
+      const preflight = (target = databasePath) =>
+        runServicePreflight({ databasePath: target, launcherProtocol: SERVICE_LAUNCHER_PROTOCOL });
 
       expect(preflight().status).toBe("ready");
       expect(databaseMigrationHead(databasePath)).toBe(BUILD_MIGRATION_HEAD);
@@ -93,17 +143,16 @@ it.layer(NodeServices.layer)("service preflight database", (it) => {
       insertPreview.run(54, "OrchestrationV2");
       insertPreview.run(55, "RemoveRedundantProjectionIndexes");
       previewDb.close();
-      expect(
-        runServicePreflight({ databasePath: preview, launcherProtocol: SERVICE_LAUNCHER_PROTOCOL })
-          .status,
-      ).toBe("ready");
+      expect(preflight(preview).status).toBe("ready");
 
-      const newerId = Math.max(...migrationManifest.map(([id]) => id)) + 1;
+      const newerId = BUILD_MIGRATION_HEAD + 1;
       insert.run(newerId, "FromNightly");
       db.close();
       const result = preflight();
       expect(result.status).toBe("blocked");
       expect(result.status === "blocked" ? result.reason : "").toContain(`${newerId}_FromNightly`);
+      // The first V2 start would import the incompatible state.sqlite above.
+      expect(preflight(path.join(path.dirname(databasePath), "statev2.sqlite"))).toEqual(result);
       // Servers report this head, so clients see a database a newer build migrated.
       expect(databaseMigrationHead(databasePath)).toBe(newerId);
 
@@ -111,12 +160,7 @@ it.layer(NodeServices.layer)("service preflight database", (it) => {
       const unreadable = path.join(path.dirname(databasePath), "unreadable.sqlite");
       yield* fs.writeFileString(unreadable, "not a database");
       expect(databaseMigrationHead(unreadable)).toBeUndefined();
-      expect(
-        runServicePreflight({
-          databasePath: unreadable,
-          launcherProtocol: SERVICE_LAUNCHER_PROTOCOL,
-        }).status,
-      ).toBe("blocked");
+      expect(preflight(unreadable).status).toBe("blocked");
       // A missing database is a fresh install.
       expect(databaseMigrationHead(path.join(path.dirname(databasePath), "missing.sqlite"))).toBe(
         BUILD_MIGRATION_HEAD,

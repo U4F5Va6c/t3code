@@ -21,6 +21,8 @@ export function PullRequestComposer({
   reference,
   detail,
   shownHeadSha,
+  reviewedHeadSha,
+  onConfirmHead,
   actionPending,
   onCommentAction,
   onCommented,
@@ -32,6 +34,8 @@ export function PullRequestComposer({
   detail: PullRequestDetailView;
   /** The head the reader was shown, which a background refresh of `detail` can run ahead of. */
   shownHeadSha: string | undefined;
+  reviewedHeadSha: string | undefined;
+  onConfirmHead: () => void;
   actionPending: boolean;
   onCommentAction: (
     body: string,
@@ -233,9 +237,11 @@ export function PullRequestComposer({
               environmentId={environmentId}
               reference={reference}
               headSha={shownHeadSha}
+              reviewedHeadSha={reviewedHeadSha}
+              onConfirmHead={onConfirmHead}
               completionScope={pullRequestCompletionScope(detail, environmentId, reference)}
-              term={term}
               verdicts={verdicts}
+              approvalAdvisory={detail.viewerPermissions.approvalAdvisory === true}
               requestChangesSummaryRequired={sourceControlClients
                 .get(detail.provider)
                 .reviewSummaryRequired("request-changes")}
