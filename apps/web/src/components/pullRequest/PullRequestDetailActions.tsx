@@ -47,6 +47,7 @@ import {
 } from "./pullRequestReviewStore";
 import { useInlineActionConfirm } from "./useInlineActionConfirm";
 import {
+  hasUnreviewedDraftHead,
   privateReviewDraftKey,
   usePersistedReviewDraftSnapshot,
 } from "./usePullRequestReviewDrafts";
@@ -484,6 +485,7 @@ export function PullRequestApproveAction({
   reference,
   pullRequestKey,
   headSha,
+  reviewedHeadSha,
   viewerReview,
   reviewsReadAt,
   emphasized,
@@ -497,6 +499,7 @@ export function PullRequestApproveAction({
   reference: PullRequestRef;
   pullRequestKey: string;
   headSha: string | undefined;
+  reviewedHeadSha: string | undefined;
   viewerReview: "approve" | "approved";
   reviewsReadAt: number;
   emphasized: boolean;
@@ -552,7 +555,7 @@ export function PullRequestApproveAction({
   const needsReviewComposer = persistedDrafts
     ? draftSnapshot === undefined ||
       draftSnapshot.drafts.length > 0 ||
-      draftSnapshot.revision.headSha !== headSha
+      hasUnreviewedDraftHead(reviewedHeadSha, headSha, draftSnapshot.revision)
     : pendingComments.length > 0;
   if (needsReviewComposer || summaryStarted) {
     return (

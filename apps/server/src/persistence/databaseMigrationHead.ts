@@ -5,6 +5,7 @@ import * as NodeSqlite from "node:sqlite";
 
 import * as Migrator from "effect/sql/Migrator";
 
+import { isLegacyCodeupMigration } from "./CodeupMigrations.ts";
 import { BUILD_MIGRATION_HEAD } from "./Migrations.ts";
 
 // Creating a new database can discard committed pages in a previous database's WAL.
@@ -52,10 +53,24 @@ export function recordedMigrations(
       )
       .get();
     if (hasTable === undefined) return [];
-    return db
+    const history = db
       .prepare("SELECT migration_id, name FROM effect_sql_migrations ORDER BY migration_id")
       .all()
       .map((row) => ({ id: Number(row.migration_id), name: String(row.name) }));
+    if (
+      history.some(isLegacyCodeupMigration) &&
+      !db
+        .prepare(
+          "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'work_item_creation_receipts'",
+        )
+        .get()
+    ) {
+      return new Migrator.MigrationError({
+        kind: "BadState",
+        message: "The recorded Codeup WorkItemCreationReceipts migration is missing its table.",
+      });
+    }
+    return history;
   } catch {
     return null;
   } finally {

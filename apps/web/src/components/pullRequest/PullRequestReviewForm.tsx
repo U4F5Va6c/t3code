@@ -60,6 +60,8 @@ export function PullRequestReviewForm({
   active,
   reference,
   headSha,
+  reviewedHeadSha,
+  onConfirmHead,
   persistedDrafts = false,
   viewer,
   completionScope,
@@ -78,6 +80,8 @@ export function PullRequestReviewForm({
   reference: PullRequestRef;
   /** The head on screen, which the review is pinned to. */
   headSha: string | undefined;
+  reviewedHeadSha: string | undefined;
+  onConfirmHead: () => void;
   persistedDrafts?: boolean;
   viewer?: string | undefined;
   completionScope: PullRequestCompletionScope | null;
@@ -93,7 +97,6 @@ export function PullRequestReviewForm({
   const gt = useGT();
   const resolve = useMessages();
   const [requestedVerdict, setRequestedVerdict] = useState<PullRequestReviewVerdict>("comment");
-  const [reviewedHeadSha, setReviewedHeadSha] = useState(headSha);
   const reviewDrafts = usePullRequestReviewDrafts(
     environmentId,
     reference,
@@ -247,7 +250,7 @@ export function PullRequestReviewForm({
             size="xs"
             variant="outline"
             disabled={pending || headSha !== reviewDrafts.revision?.headSha}
-            onClick={() => setReviewedHeadSha(headSha)}
+            onClick={onConfirmHead}
           >
             <T>I reviewed the latest changes</T>
           </Button>

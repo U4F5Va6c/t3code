@@ -823,6 +823,7 @@ export function PullRequestDetailPanel({
   );
   if (seenHead !== storedSeenHead) setSeenHead(seenHead);
   const shownHeadSha = seenHead.sha ?? detail?.headSha;
+  const reviewedHeadSha = seenHead.reviewedSha ?? shownHeadSha;
   const unseenHeadSha =
     detail?.state === "open" && detail.headSha !== shownHeadSha ? detail.headSha : undefined;
   const [activityRevision, setActivityRevision] = useState<{
@@ -1854,6 +1855,7 @@ export function PullRequestDetailPanel({
                   reference={reference}
                   pullRequestKey={pullRequestKey}
                   headSha={shownHeadSha}
+                  reviewedHeadSha={reviewedHeadSha}
                   viewerReview={viewerReview}
                   reviewsReadAt={activityQuery.dataUpdatedAt}
                   emphasized={
@@ -2191,7 +2193,11 @@ export function PullRequestDetailPanel({
                   onClick={() => {
                     // The pin moves once the host read that reloads the diff has been asked for.
                     void refetchFromHost().then(() =>
-                      setSeenHead({ key: seenHeadKey, sha: unseenHeadSha }),
+                      setSeenHead({
+                        key: seenHeadKey,
+                        sha: unseenHeadSha,
+                        reviewedSha: reviewedHeadSha,
+                      }),
                     );
                   }}
                 >
@@ -2548,6 +2554,8 @@ export function PullRequestDetailPanel({
             reference={reference}
             detail={detail}
             shownHeadSha={shownHeadSha}
+            reviewedHeadSha={reviewedHeadSha}
+            onConfirmHead={() => setSeenHead({ key: seenHeadKey, sha: shownHeadSha })}
             actionPending={actionPending}
             onCommentAction={performCommentAction}
             onCommented={refreshDetail}

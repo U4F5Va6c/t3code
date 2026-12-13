@@ -84,6 +84,11 @@ it.layer(NodeServices.layer)("service preflight database", (it) => {
       const rowAt62 = db.prepare("SELECT name FROM effect_sql_migrations WHERE migration_id = 62");
       expect(rowAt62.get()).toEqual({ name: "WorkItemCreationReceipts" });
 
+      db.exec("DROP TABLE work_item_creation_receipts");
+      expect(preflight()).toMatchObject({
+        status: "blocked",
+        reason: expect.stringContaining("WorkItemCreationReceipts migration is missing its table"),
+      });
       db.exec(
         "UPDATE effect_sql_migrations SET name = 'UnknownForkMigration' WHERE migration_id = 62",
       );

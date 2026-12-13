@@ -1652,7 +1652,11 @@ const FAILURE_DETAIL_MAX_LENGTH = 320;
  * keeps applying to the commits they read until they load the newer ones.
  */
 export function seenPullRequestHead(
-  seen: { readonly key: string; readonly sha: string | undefined } | null,
+  seen: {
+    readonly key: string;
+    readonly sha: string | undefined;
+    readonly reviewedSha?: string | undefined;
+  } | null,
   key: string,
   settledHead: string | undefined,
 ) {
