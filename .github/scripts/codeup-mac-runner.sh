@@ -150,11 +150,21 @@ PLIST
 
 start() {
   [ "$(id -u)" != 0 ] || fail "run start without sudo"
+  local name state
+  name=codeup-mac-$(date +%Y%m%d%H%M%S)
   gh api -X POST "repos/$REPO/actions/runners/generate-jitconfig" \
-    -f "name=codeup-mac-$(date +%Y%m%d%H%M%S)" -F runner_group_id=1 \
+    -f "name=$name" -F runner_group_id=1 \
     -f "labels[]=$RUNNER_LABEL" -f work_folder=_work --jq .encoded_jit_config |
     sudo -n $TOOLS/start
-  echo "Runner started for one job."
+  for _ in $(seq 30); do
+    state=$(gh api "repos/$REPO/actions/runners" --jq ".runners[] | select(.name == \"$name\") | .status")
+    if [ "$state" = online ]; then
+      echo "$name is online for one job."
+      return
+    fi
+    sleep 2
+  done
+  fail "$name did not come online; see /var/log/codeup-runner.log"
 }
 
 remove() {
