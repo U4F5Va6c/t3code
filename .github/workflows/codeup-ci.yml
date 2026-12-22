@@ -180,6 +180,8 @@ jobs:
       - name: Install Electron
         run: vp run --filter @t3tools/desktop ensure:electron
       - name: Verify Fork native installer
+        # It opens an app, which the Mac's background build account has no desktop session for.
+        if: runner.environment == 'github-hosted'
         run: vp run --filter @t3tools/desktop test src/electron/CodeupMacInstaller.test.ts src/electron/CodeupElectronUpdater.test.ts src/electron/ElectronUpdater.test.ts
       - name: Resolve shared Codeup version
         if: needs.resolve.outputs.build == 'true'
