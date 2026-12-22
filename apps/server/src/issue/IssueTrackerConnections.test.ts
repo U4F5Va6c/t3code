@@ -122,11 +122,14 @@ describe("IssueTrackerConnections", () => {
     return Effect.gen(function* () {
       const connections = yield* IssueTrackerConnections.IssueTrackerConnections;
       yield* connections.connect({ tracker: PROJEX, token: "legacy" });
+      const bound = { tracker: PROJEX, scope: "org/space" };
+      yield* connections.bindProject({ projectId: "projex" as ProjectId, binding: bound });
       yield* connections.connect({ tracker: PROJEX, source: "environment" });
       expect(Object.keys(yield* readSecrets)).toEqual([issueTrackerSecretName(PROJEX)]);
       expect(
         (yield* connections.list).trackers.find((entry) => entry.tracker === PROJEX),
       ).toMatchObject({ account: "yunxiao-user", usesEnvironmentLogin: true });
+      expect((yield* connections.list).bindings).toEqual({ projex: bound });
       const second = yield* connections.connect({
         tracker: PROJEX,
         token: "second",
@@ -141,8 +144,12 @@ describe("IssueTrackerConnections", () => {
           }),
         ),
       ).toMatchObject({ detail: "This credential is already connected as another account." });
-      yield* connections.connect({ tracker: PROJEX, accountId: second.accountId!, token: null });
       yield* connections.connect({ tracker: PROJEX, token: null });
+      expect(yield* connections.list).toMatchObject({
+        accounts: [{ accountId: second.accountId, connected: true }],
+        bindings: {},
+      });
+      yield* connections.connect({ tracker: PROJEX, accountId: second.accountId!, token: null });
       expect(yield* readSecrets).toEqual({});
 
       yield* connections.connect({ tracker: LINEAR, token: "work" });

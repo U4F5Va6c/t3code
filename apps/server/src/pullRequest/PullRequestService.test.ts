@@ -432,10 +432,12 @@ it.effect("reads each repository as the account its scope names", () =>
                 items: input.repositories.map((repository, index) => ({
                   ...batchedChangeRequest(index + 1, repository, "2026-07-02T00:00:00Z"),
                   author: { login: accountOf(repository), name: null, avatarUrl: null },
+                  reviewRequestLogins: ["work"],
                 })),
                 truncated: false,
               };
             }),
+          getChangeRequest: () => Effect.succeed(hostedChangeRequest("Description")),
           listChangeRequestStats: (input) =>
             Effect.sync(() => {
               statsAsked.push(input.changeRequests.map((entry) => entry.repository));
@@ -483,6 +485,17 @@ it.effect("reads each repository as the account its scope names", () =>
       ["acme/docs"],
       ["me/blog"],
     ]);
+
+    // "Mine" and "waiting on me" follow the row's account; an author never waits on themselves.
+    const authored = yield* service.list({ state: "open", filters: { author: "me" } });
+    assert.strictEqual(authored.entries.length, 4);
+    assert.isFalse(result.entries.some((entry) => entry.viewerReviewRequested));
+    const viewerOf = (projectId: string, repository: string) =>
+      service
+        .detail({ projectId: projectId as ProjectId, repository, number: 1 })
+        .pipe(Effect.map((detail) => detail.viewer));
+    assert.strictEqual(yield* viewerOf("p1", "acme/web"), "work");
+    assert.strictEqual(yield* viewerOf("p4", "me/blog"), "personal");
   }),
 );
 
