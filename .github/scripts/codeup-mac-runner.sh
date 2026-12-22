@@ -104,7 +104,7 @@ JOB
 set -euo pipefail
 export PATH=/usr/bin:/bin:/usr/sbin:/sbin
 IFS= read -r config
-[[ \$config =~ ^[A-Za-z0-9+/=]{100,20000}\$ ]] || { echo "error: invalid runner configuration" >&2; exit 1; }
+[[ \$config =~ ^[A-Za-z0-9+/=]+\$ && \${#config} -lt 20000 ]] || { echo "error: invalid runner configuration" >&2; exit 1; }
 state=\$(launchctl print system/$SERVICE)
 if [[ \$state == *'state = running'* ]]; then
   echo "error: a release runner is already active" >&2
