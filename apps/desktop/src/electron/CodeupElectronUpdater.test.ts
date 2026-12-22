@@ -3,7 +3,8 @@ import { assert, describe, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import { beforeEach, vi } from "vite-plus/test";
 
-const { autoUpdaterMock, appMock, installerMock } = vi.hoisted(() => ({
+const { autoUpdaterMock, appMock, installerMock, nativeUpdaterMock } = vi.hoisted(() => ({
+  nativeUpdaterMock: { checkForUpdates: vi.fn(), once: vi.fn(), removeListener: vi.fn() },
   appMock: {
     isPackaged: true,
     getVersion: vi.fn(() => "0.0.46-nightly.20261012.3021"),
@@ -32,9 +33,10 @@ vi.mock("electron-updater", () => ({
   autoUpdater: autoUpdaterMock,
   AppImageUpdater: vi.fn(),
   DebUpdater: vi.fn(),
+  MacUpdater: Object.defineProperty(vi.fn(), Symbol.hasInstance, { value: () => true }),
 }));
 
-vi.mock("electron", () => ({ app: appMock }));
+vi.mock("electron", () => ({ app: appMock, autoUpdater: nativeUpdaterMock }));
 vi.mock("./CodeupMacInstaller.ts", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./CodeupMacInstaller.ts")>()),
   ...installerMock,
@@ -84,6 +86,8 @@ describe("ElectronUpdater", () => {
             const listener = autoUpdaterMock.on.mock.calls.at(-1)?.[1];
             listener(download);
             assert.equal(appMock.quit.mock.calls.length, 0);
+            yield* updater.prepareInstall;
+            assert.equal(nativeUpdaterMock.checkForUpdates.mock.calls.length, 0);
             yield* updater.quitAndInstall({ isSilent: true, isForceRunAfter: true });
           }),
         );

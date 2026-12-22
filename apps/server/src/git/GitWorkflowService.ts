@@ -1,19 +1,9 @@
-import * as SecureRandom from "effect/crypto/SecureRandom";
-import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
-import * as ProjectStore from "../orchestration-v2/ProjectStore.ts";
-import * as ProjectService from "../project/ProjectService.ts";
-import * as RepositoryIdentityResolver from "../project/RepositoryIdentityResolver.ts";
-import * as PullRequestService from "../pullRequest/PullRequestService.ts";
-import * as VcsStatusBroadcaster from "../vcs/VcsStatusBroadcaster.ts";
-import { linkCreatedPullRequest } from "./linkCreatedPullRequest.ts";
-import { refreshPushedPullRequests } from "./refreshPushedPullRequests.ts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as FileSystem from "effect/FileSystem";
 
 import {
-  CommandId,
   GitManagerError,
   GitCommandError,
   type VcsSwitchRefInput,
@@ -45,23 +35,14 @@ import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import * as VcsDriverRegistry from "../vcs/VcsDriverRegistry.ts";
 import { withGitActionLease, withGitCheckoutLease } from "../workspace/workspaceLease.ts";
 
+export interface GitWorkflowCheckoutOptions {
+  /** Runs inside the checkout lease before changing HEAD. */
+  readonly beforeCheckout?: Effect.Effect<void, GitCommandError>;
+}
+
 export class GitWorkflowService extends Context.Service<
   GitWorkflowService,
   {
-    readonly runStackedActionAndRefresh: (
-      input: GitRunStackedActionInput,
-      options?: GitManager.GitRunStackedActionOptions,
-    ) => Effect.Effect<
-      GitRunStackedActionResult,
-      GitManagerServiceError,
-      | Orchestrator.OrchestratorV2
-      | ProjectService.ProjectService
-      | ProjectStore.ProjectStoreV2
-      | RepositoryIdentityResolver.RepositoryIdentityResolver
-      | PullRequestService.PullRequestService
-      | VcsStatusBroadcaster.VcsStatusBroadcaster
-      | SecureRandom.SecureRandom
-    >;
     readonly repositoryRoot: (cwd: string) => Effect.Effect<string | null, GitManagerServiceError>;
     readonly hasCommit: (input: {
       readonly cwd: string;
@@ -117,6 +98,7 @@ export class GitWorkflowService extends Context.Service<
     ) => Effect.Effect<GitResolvePullRequestResult, GitManagerServiceError>;
     readonly preparePullRequestThread: (
       input: GitPreparePullRequestThreadInput,
+      options?: GitWorkflowCheckoutOptions,
     ) => Effect.Effect<GitPreparePullRequestThreadResult, GitManagerServiceError>;
     readonly listRefs: (
       input: VcsListRefsInput,
@@ -179,9 +161,11 @@ export class GitWorkflowService extends Context.Service<
     ) => Effect.Effect<void, GitCommandError>;
     readonly createRef: (
       input: VcsCreateRefInput,
+      options?: GitWorkflowCheckoutOptions,
     ) => Effect.Effect<VcsCreateRefResult, GitCommandError>;
     readonly switchRef: (
       input: VcsSwitchRefInput,
+      options?: GitWorkflowCheckoutOptions,
     ) => Effect.Effect<VcsSwitchRefResult, GitCommandError>;
     readonly renameBranch: (input: {
       readonly exactName?: boolean;
@@ -356,44 +340,7 @@ const makeWithGitManager = Effect.fn("GitWorkflowService.makeWithGitManager")(fu
     (input: Input) =>
       ensureGit(operation, input.cwd).pipe(Effect.andThen(run(input)));
 
-  const runStackedAction = Effect.fn("GitWorkflowService.runStackedAction")(function (
-    input: GitRunStackedActionInput,
-    options?: GitManager.GitRunStackedActionOptions,
-  ) {
-    return ensureGit("GitWorkflowService.runStackedAction", input.cwd).pipe(
-      Effect.flatMap((handle) => checkoutRoot(handle.repository.rootPath)),
-      Effect.flatMap((cwd) =>
-        withGitActionLease(cwd, (withLocalChanges) =>
-          gitManager.runStackedAction(input, { ...options, withLocalChanges }),
-        ),
-      ),
-    );
-  });
-
   return GitWorkflowService.of({
-    runStackedActionAndRefresh: Effect.fn("GitWorkflowService.runStackedActionAndRefresh")(
-      function* (input, options) {
-        const result = yield* runStackedAction(input, options);
-        if (input.threadId !== undefined) {
-          const random = yield* SecureRandom.SecureRandom;
-          yield* linkCreatedPullRequest({
-            threadId: input.threadId,
-            cwd: input.cwd,
-            result,
-            commandId: random.uuidV4().pipe(
-              Effect.orDie,
-              Effect.map((id) => CommandId.make(`server:pr-created-link:${id}`)),
-            ),
-          });
-        }
-        yield* refreshPushedPullRequests(input, result);
-        const broadcaster = yield* VcsStatusBroadcaster.VcsStatusBroadcaster;
-        yield* broadcaster
-          .refreshStatus(input.cwd)
-          .pipe(Effect.ignoreCause({ log: true }), Effect.forkDetach);
-        return result;
-      },
-    ),
     repositoryRoot: Effect.fn("GitWorkflowService.repositoryRoot")(function (cwd) {
       return registry.detect({ cwd }).pipe(
         Effect.map((handle) => (handle?.kind === "git" ? handle.repository.rootPath : null)),
@@ -535,7 +482,10 @@ const makeWithGitManager = Effect.fn("GitWorkflowService.makeWithGitManager")(fu
           "GitWorkflowService.autoPullDefaultBranch",
           cwd,
           Effect.gen(function* () {
-            const local = yield* git.statusDetailsLocal(cwd);
+            const local = yield* git.statusDetailsLocal(cwd, {
+              includeNumstat: false,
+              fullStatCheck: true,
+            });
             if (
               !local.isRepo ||
               local.branch !== expectedBranch ||
@@ -551,19 +501,30 @@ const makeWithGitManager = Effect.fn("GitWorkflowService.makeWithGitManager")(fu
         );
       },
     ),
-    runStackedAction,
+    runStackedAction: Effect.fn("GitWorkflowService.runStackedAction")(function (input, options) {
+      return ensureGit("GitWorkflowService.runStackedAction", input.cwd).pipe(
+        Effect.flatMap((handle) => checkoutRoot(handle.repository.rootPath)),
+        Effect.flatMap((cwd) =>
+          withGitActionLease(cwd, (withLocalChanges) =>
+            gitManager.runStackedAction(input, { ...options, withLocalChanges }),
+          ),
+        ),
+      );
+    }),
     resolvePullRequest: routeGitManager(
       "GitWorkflowService.resolvePullRequest",
       gitManager.resolvePullRequest,
     ),
     preparePullRequestThread: Effect.fn("GitWorkflowService.preparePullRequestThread")(
-      function (input) {
+      function (input, options) {
         return ensureGit("GitWorkflowService.preparePullRequestThread", input.cwd).pipe(
           Effect.flatMap((handle) =>
             input.mode === "local"
               ? withCheckoutLease(
                   handle.repository.rootPath,
-                  gitManager.preparePullRequestThread(input),
+                  (options?.beforeCheckout ?? Effect.void).pipe(
+                    Effect.andThen(gitManager.preparePullRequestThread(input)),
+                  ),
                 )
               : gitManager.preparePullRequestThread(input),
           ),
@@ -663,19 +624,27 @@ const makeWithGitManager = Effect.fn("GitWorkflowService.makeWithGitManager")(fu
         Effect.andThen(git.deleteLocalBranch(input)),
       );
     }),
-    createRef: Effect.fn("GitWorkflowService.createRef")(function (input) {
+    createRef: Effect.fn("GitWorkflowService.createRef")(function (input, options) {
       return ensureGitCommand("GitWorkflowService.createRef", input.cwd).pipe(
         Effect.flatMap((handle) =>
           input.switchRef
-            ? withCheckoutLease(handle.repository.rootPath, git.createRef(input))
+            ? withCheckoutLease(
+                handle.repository.rootPath,
+                (options?.beforeCheckout ?? Effect.void).pipe(Effect.andThen(git.createRef(input))),
+              )
             : git.createRef(input),
         ),
       );
     }),
-    switchRef: Effect.fn("GitWorkflowService.switchRef")(function (input) {
+    switchRef: Effect.fn("GitWorkflowService.switchRef")(function (input, options) {
       return ensureGitCommand("GitWorkflowService.switchRef", input.cwd).pipe(
         Effect.flatMap((handle) =>
-          withCheckoutLease(handle.repository.rootPath, Effect.scoped(git.switchRef(input))),
+          withCheckoutLease(
+            handle.repository.rootPath,
+            (options?.beforeCheckout ?? Effect.void).pipe(
+              Effect.andThen(Effect.scoped(git.switchRef(input))),
+            ),
+          ),
         ),
       );
     }),

@@ -68,7 +68,7 @@ describe("cliRelease", () => {
   it("keeps Codeup discovery and downloads on the Fork and ignores incomplete acceptance releases", () => {
     const version = "0.0.46-codeup.20261013.42";
     expect(cliReleaseChannelOf(version)).toBe("codeup");
-    expect(cliReleaseIndexPageUrl(1, "codeup")).toContain("repos/U4F5Va6c/t3code/releases");
+    expect(cliReleaseIndexPageUrl(1, 100, "codeup")).toContain("repos/U4F5Va6c/t3code/releases");
     expect(cliReleaseDownloadBaseUrl(version)).toBe(
       `https://github.com/U4F5Va6c/t3code/releases/download/v${version}`,
     );
