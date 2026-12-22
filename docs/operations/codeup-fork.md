@@ -116,13 +116,13 @@ GitHub 的 macOS arm64 机器紧张时，任务排队约 15 分钟就会被取�
 - 每次发版只注册一个一次性 runner，接完一个任务自动注销，90 分钟未结束会强制退出。
 - 任务以隐藏账号 `codeup-build` 运行。该账号没有密码、管理员权限和 SSH 登录，也不属于 `staff` 组，因为 macOS 主目录默认允许该组读取。每次任务使用全新的 HOME，结束后删除。它仍能访问本机端口和局域网。
 
-首次在 Mac 上准备（需要 Xcode Command Line Tools 和已登录的 `gh`）：
+首次在 Mac 上准备（需要 Xcode Command Line Tools 和已登录的 `gh`）。脚本和工具都装在 `/opt/codeup-runner`：
 
 ```sh
 sudo bash .github/scripts/codeup-mac-runner.sh setup
 ```
 
-发版时先合并或手动触发 Codeup CI，再在 Mac 上执行 `bash .github/scripts/codeup-mac-runner.sh start`。任务结束前保持开机、联网且不合盖。`sudo bash .github/scripts/codeup-mac-runner.sh remove` 撤销全部准备。
+发版时先合并或手动触发 Codeup CI，再在 Mac 上执行 `/opt/codeup-runner/codeup-mac-runner.sh start`。任务结束前保持开机、联网且不合盖。`sudo /opt/codeup-runner/codeup-mac-runner.sh remove` 撤销全部准备。
 
 ## 暂缓：在自己的 iPhone 安装
 

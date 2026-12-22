@@ -1,8 +1,9 @@
 #!/bin/bash
 # One-job GitHub runner for Codeup macOS releases, isolated in its own account.
 #   sudo bash codeup-mac-runner.sh setup    once per Mac
-#   bash codeup-mac-runner.sh start         once per release, as the user who ran setup
-#   sudo bash codeup-mac-runner.sh remove   undo setup
+# setup installs this script too:
+#   /opt/codeup-runner/codeup-mac-runner.sh start         once per release, as the user who ran setup
+#   sudo /opt/codeup-runner/codeup-mac-runner.sh remove   undo setup
 # See docs/operations/codeup-fork.md.
 set -euo pipefail
 
@@ -71,6 +72,7 @@ setup() {
 
   install -d -o root -g wheel -m 755 $TOOLS
   install -d -o root -g $ACCOUNT -m 750 $TOOLS/job-config
+  [ "$0" -ef $TOOLS/codeup-mac-runner.sh ] || install -o root -g wheel -m 755 "$0" $TOOLS/codeup-mac-runner.sh
   local tmp
   tmp=$(mktemp -d)
   trap "rm -rf '$tmp'" EXIT
