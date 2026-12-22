@@ -75,7 +75,7 @@ vp run dev --home-dir "$PWD/.t3-codeup-dev"
 
 按根 AGENTS.md 运行改动范围内的 tests、lint、typecheck；全仓检查由配置好的 CI 承担。新增 Provider 应覆盖身份/URL、多页/限流、未知状态、写请求超时、MR SHA 与 CI 不匹配、多组织隔离；共享代码变化还需验证原有 GitHub 行为及受影响的移动类型/兼容路径。发布前验证 Web、桌面、目标机器上的 Agent 及远程连接；本期不要求移动原生功能或真机验收。
 
-Fork 只运行 `codeup-ci.yml` 与 `codeup-sync.yml`。`codeup-integration` 的 PR 与推送执行上游同款 lint、typecheck、Source Control 和更新链路定向测试，使用 GitHub 托管 runner。PR 还在 macOS arm64 执行原生安装器测试，但不生成整套安装包；合并后的提交才完整打包、校验和发布。涉及打包配置的改动应先手动运行 Codeup CI 验收制品。上游工作流依赖 `blacksmith-*` runner 和发布 secrets，在 Fork 中全部手动禁用；默认 `GITHUB_TOKEN` 只读。web 与 server 大套件按根 AGENTS.md 在本地定向运行。不要导入上游生产 secrets。
+Fork 只运行 `codeup-ci.yml` 与 `codeup-sync.yml`。`codeup-integration` 的 PR 与推送执行上游同款 lint、typecheck、Source Control 和更新链路定向测试，使用 GitHub 托管 runner，发版时的 macOS 打包可改用[自己的 Mac](#用自己的-mac-打包发版)。PR 还在 macOS arm64 执行原生安装器测试，但不生成整套安装包；合并后的提交才完整打包、校验和发布。涉及打包配置的改动应先手动运行 Codeup CI 验收制品。上游工作流依赖 `blacksmith-*` runner 和发布 secrets，在 Fork 中全部手动禁用；默认 `GITHUB_TOKEN` 只读。web 与 server 大套件按根 AGENTS.md 在本地定向运行。不要导入上游生产 secrets。
 
 ## macOS Codeup Preview
 
@@ -105,6 +105,26 @@ Fork 只运行 `codeup-ci.yml` 与 `codeup-sync.yml`。`codeup-integration` 的 
 MR 创建、管理、评审及平台草稿复用 Web/桌面的现有操作；Agent 使用上游已有的关联、watch 和评审导览等工具，适配遵循同一服务与权限边界。
 目标 environment 必须具备对应平台凭据；Agent 也可使用该环境的云效 CLI/Skill。
 卸载时退出预览应用，再按需移除它的两个独立数据目录；保留原版目录。
+
+### 用自己的 Mac 打包发版
+
+GitHub 的 macOS arm64 机器紧张时，任务排队约 15 分钟就会被取消，发版随之中断。`codeup-ci.yml` 的 macOS 任务可改由维护者的 Mac 执行：仓库变量 `CODEUP_MAC_RUNNER` 设为 `codeup-mac` 时启用，删除变量即切回 GitHub。PR 事件始终使用 GitHub 的机器。
+
+仓库是公开的，外部 PR 可以改写工作流里的 `runs-on`，因此这台 Mac 不常驻在线，并保持以下设置：
+
+- Actions 的外部贡献者审批为 **Require approval for all external contributors**。批准外部 PR 前检查它对 `.github/` 的改动。
+- 每次发版只注册一个一次性 runner，接完一个任务自动注销，90 分钟未结束会强制退出。
+- 任务以隐藏账号 `codeup-build` 运行。该账号没有密码、管理员权限和 SSH 登录，也不属于 `staff` 组，因为 macOS 主目录默认允许该组读取。每次任务使用全新的 HOME，结束后删除。它仍能访问本机端口和局域网。
+
+安装器测试需要桌面会话，`codeup-build` 没有，因此只在 GitHub 的机器上执行。它不是合并的必需检查，发版前确认 PR 上的 `Codeup macOS (arm64)` 至少通过过一次。
+
+首次在 Mac 上准备（需要 Xcode Command Line Tools 和已登录的 `gh`）。脚本和工具都装在 `/opt/codeup-runner`：
+
+```sh
+sudo bash .github/scripts/codeup-mac-runner.sh setup
+```
+
+发版时先合并或手动触发 Codeup CI，再在 Mac 上执行 `/opt/codeup-runner/codeup-mac-runner.sh start`。任务结束前保持开机、联网且不合盖。`sudo /opt/codeup-runner/codeup-mac-runner.sh remove` 撤销全部准备。
 
 ## 暂缓：在自己的 iPhone 安装
 

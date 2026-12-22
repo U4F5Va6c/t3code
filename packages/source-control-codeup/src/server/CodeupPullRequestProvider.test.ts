@@ -262,30 +262,25 @@ describe("Codeup MR integration", () => {
       expect(requests.filter((request) => request.method === "PUT")).toHaveLength(1);
     }).pipe(Effect.provide(layer));
   });
-  it.effect("scopes list filtering to the repository ID and its organization's viewer", () => {
+  it.effect("reads each organization as its own account and filters lists by it", () => {
     const { layer, requests } = harness();
     return Effect.gen(function* () {
       const p = yield* Provider.make;
-      const listed = yield* p.listChangeRequests({
+      const other = { ...input, repository: "other/team/repo" };
+      expect(yield* p.credentialScope!(input)).not.toBe(yield* p.credentialScope!(other));
+      const viewer = yield* p.getViewer(input);
+      expect(viewer).toBe("organization-viewer");
+      expect(yield* p.getViewer(other)).toBe("other-viewer");
+      yield* p.listChangeRequests({
         ...input,
         state: "open",
         involvement: "authored",
-        viewer: "another-organization-user",
+        viewer,
         limit: 1,
       });
       const url = new URL(requests.find((r) => r.url.includes("/changeRequests?"))!.url);
       expect(url.searchParams.get("projectIds")).toBe("12");
       expect(url.searchParams.get("authorIds")).toBe("organization-viewer");
-      expect(listed.items[0]?.viewer).toBe("organization-viewer");
-      const other = yield* p.listChangeRequests({
-        ...input,
-        repository: "other/team/repo",
-        state: "open",
-        involvement: "all",
-        viewer: "organization-viewer",
-        limit: 1,
-      });
-      expect(other.items[0]?.viewer).toBe("other-viewer");
     }).pipe(Effect.provide(layer));
   });
   it.effect(
@@ -343,7 +338,6 @@ describe("Codeup MR integration", () => {
       expect(requests).toHaveLength(1);
       const detail = yield* p.getChangeRequest(input);
       expect(detail.headSha).toBe("head");
-      expect(detail.viewer).toBe("organization-viewer");
       expect(detail.additions).toBe(1);
       expect(detail.changedFiles).toBe(1);
       expect(detail.checks[0]).toMatchObject({ name: "Build", status: "success", required: true });

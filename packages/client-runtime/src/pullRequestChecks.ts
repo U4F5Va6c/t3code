@@ -1,10 +1,10 @@
 import type { PullRequestCheck, PullRequestChecks, PullRequestDetail } from "@t3tools/contracts";
-import { mFallback, msg } from "gt-i18n";
+import { mSource, msg } from "gt-i18n";
 import type { M } from "gt-i18n";
 
 export function pendingPullRequestCheckLabel(
   check: Pick<PullRequestCheck, "pendingReason">,
-  resolve: M = mFallback,
+  resolve: M = mSource,
 ) {
   switch (check.pendingReason) {
     case "not-run":
@@ -20,7 +20,7 @@ export function pendingPullRequestCheckLabel(
 
 export function summarizePendingPullRequestChecks(
   checks: ReadonlyArray<PullRequestCheck>,
-  resolve: M = mFallback,
+  resolve: M = mSource,
 ) {
   const counts = new Map<NonNullable<PullRequestCheck["pendingReason"]> | "running", number>();
   for (const check of checks) {

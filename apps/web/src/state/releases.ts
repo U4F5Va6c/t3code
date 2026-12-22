@@ -18,7 +18,7 @@ const decodeReleases = Schema.decodeUnknownEffect(
 
 export const codeupReleaseAtom = Atom.make(
   Effect.gen(function* () {
-    const response = yield* HttpClient.get(cliReleaseIndexPageUrl(1, "codeup"));
+    const response = yield* HttpClient.get(cliReleaseIndexPageUrl(1, 100, "codeup"));
     const body = yield* HttpClientResponse.filterStatusOk(response).pipe(
       Effect.flatMap((ok) => ok.json),
     );
