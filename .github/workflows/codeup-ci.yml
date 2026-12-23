@@ -150,7 +150,7 @@ jobs:
           src/components/pullRequest/PullRequestDetailPanel.permissions.browser.test.tsx
           src/components/pullRequest/PullRequestCodeTab.browser.test.tsx
           src/components/pullRequest/PullRequestSummaryTab.browser.test.tsx
-      - name: Test Fork sync and atomic release publication
+      - name: Test atomic release publication
         run: node --test .github/scripts/codeup-*.test.cjs
 
   macos-preview:
