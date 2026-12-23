@@ -15,13 +15,9 @@ iOS/手机端原生集成、个人签名、真机构建和移动发布继续暂�
 - `main` 保持上游主线，不放定制提交；`codeup-integration` 是 Fork 默认分支和长期集成分支。
 - 功能分支从 `codeup-integration` 创建。Codeup Provider 与发布分别保持清楚的提交边界。
 
-`Codeup Nightly Sync` 每天凌晨 03:23（UTC+8，GitHub 调度可能延迟）检查官方**已发布的 Nightly tag**，也支持 Actions 手动触发和 dry run。始终复用 `sync/upstream-nightly` 的一个 PR；数天未合并时，新 Nightly 更新同一 PR 并重新检查，无需逐个合并中间版本。冲突会保留原远程分支，在 PR（首次同步则 #15）报告，并上传 patch；不会强推。默认人工合并。若选择自动合并，设置 Actions variable `CODEUP_AUTO_MERGE=true`；同步 CI 成功后的回调只处理已有 PR，不再检查更新的 Nightly；工作流通过受保护的合并 API 合入确切 SHA，由集成分支的 push 事件触发发布。它仍受必需检查及评审保护约束；未满足门槛会等待下次检查。
+上游同步由维护者按需发起，没有定时任务。合入 `codeup-integration` 后，push 事件触发 Codeup CI 构建并发布；失败的发布从 Codeup CI 重跑失败任务。默认 `GITHUB_TOKEN` 保持只读，发布 job 单独授予 contents 写权限。
 
-定时工作流必须已合入默认分支。同步任务使用仓库 Actions secret `CODEUP_SYNC_TOKEN`：创建只允许访问本 Fork 的 fine-grained PAT，授予 **Contents、Workflows、Pull requests、Issues** 读写权限及 **Actions** 读取权限；配置有效期并在过期前替换 secret。Git 推送及 GitHub API 均使用该凭据。默认 `GITHUB_TOKEN` 无权同步 `.github/workflows/` 的变更，`actions: write` 不能替代 Workflows 权限；缺少 secret 时正常同步会立即报错，dry run 仍可只读检查。
-
-专用凭据创建或更新 PR 后正常触发 Codeup CI，自动合并只接受当前 PR head 的 PR 事件 CI 成功；合并后由 push 事件构建和发布，不再额外 dispatch 一轮构建。失败发布可从 Codeup CI 重跑失败任务。默认 `GITHUB_TOKEN` 保持只读，发布 job 单独授予 contents 写权限。新增上游工作流仍须保持禁用。
-
-人工同步先确保工作区干净，记录当前 Fork 提交，确认本次 Nightly tag，再执行：
+同步前先确保工作区干净，记录当前 Fork 提交，确认本次 Nightly tag，再执行：
 
 ```sh
 git fetch upstream --prune
@@ -37,7 +33,7 @@ git merge --no-ff <official-nightly-tag>
 
 `YYYYMMDD` 换成本次日期，`<official-nightly-tag>` 换成已确认的官方 Nightly tag；分支已存在时选新名称。第一次发布集成分支前不执行其 `git pull`。发生冲突时逐项处理；放弃本轮同步用 `git merge --abort`。不要用 `reset --hard` 或强推覆盖共享分支。
 
-人工同步还须更新 `.github/codeup-upstream.json` 的 tag、SHA 与发布时间。同步分支完成相关测试、类型检查和手动验收后，再通过 Fork 内部 PR 以 Merge Commit 方式合入 `codeup-integration`，不 Squash。该分支受保护：必须经 PR 且 Codeup CI 通过，管理员同样不能直接推送或强推。合入后运行 `gh api repos/U4F5Va6c/t3code/actions/workflows --paginate -q '.workflows[]|select(.state=="active")|.path'`，除显式维护的 Fork 工作流外，新增上游工作流立即禁用。PR 目标不要误选上游仓库。只有明确要贡献上游时才另开上游 PR。
+同步时还须更新 `.github/codeup-upstream.json` 的 tag、SHA 与发布时间。同步分支完成相关测试、类型检查和手动验收后，再通过 Fork 内部 PR 以 Merge Commit 方式合入 `codeup-integration`，不 Squash。该分支受保护：必须经 PR 且 Codeup CI 通过，管理员同样不能直接推送或强推。合入后运行 `gh api repos/U4F5Va6c/t3code/actions/workflows --paginate -q '.workflows[]|select(.state=="active")|.path'`，除 `codeup-ci.yml` 外，新增上游工作流立即禁用。PR 目标不要误选上游仓库。只有明确要贡献上游时才另开上游 PR。
 
 Fork 自有数据库迁移放在 `CodeupMigrations/`，使用独立的 `codeup_sql_migrations` 记录表；不要占用上游 `Migrations.ts` 的编号。已撤下的 Work Items 曾将 `WorkItemCreationReceipts` 记为上游编号 62，升级时仍须转移该旧记录并保留原表及数据，释放编号供上游使用。新安装不再建立工作项表；旧凭据中的 `work-items:write` 仅保留解码兼容，不提供对应操作或新授权。
 
@@ -75,7 +71,7 @@ vp run dev --home-dir "$PWD/.t3-codeup-dev"
 
 按根 AGENTS.md 运行改动范围内的 tests、lint、typecheck；全仓检查由配置好的 CI 承担。新增 Provider 应覆盖身份/URL、多页/限流、未知状态、写请求超时、MR SHA 与 CI 不匹配、多组织隔离；共享代码变化还需验证原有 GitHub 行为及受影响的移动类型/兼容路径。发布前验证 Web、桌面、目标机器上的 Agent 及远程连接；本期不要求移动原生功能或真机验收。
 
-Fork 只运行 `codeup-ci.yml` 与 `codeup-sync.yml`。`codeup-integration` 的 PR 与推送执行上游同款 lint、typecheck、Source Control 和更新链路定向测试，使用 GitHub 托管 runner，发版时的 macOS 打包可改用[自己的 Mac](#用自己的-mac-打包发版)。PR 还在 macOS arm64 执行原生安装器测试，但不生成整套安装包；合并后的提交才完整打包、校验和发布。涉及打包配置的改动应先手动运行 Codeup CI 验收制品。上游工作流依赖 `blacksmith-*` runner 和发布 secrets，在 Fork 中全部手动禁用；默认 `GITHUB_TOKEN` 只读。web 与 server 大套件按根 AGENTS.md 在本地定向运行。不要导入上游生产 secrets。
+Fork 只运行 `codeup-ci.yml`。`codeup-integration` 的 PR 与推送执行上游同款 lint、typecheck、Source Control 和更新链路定向测试，使用 GitHub 托管 runner，发版时的 macOS 打包可改用[自己的 Mac](#用自己的-mac-打包发版)。PR 还在 macOS arm64 执行原生安装器测试，但不生成整套安装包；合并后的提交才完整打包、校验和发布。涉及打包配置的改动应先手动运行 Codeup CI 验收制品。上游工作流依赖 `blacksmith-*` runner 和发布 secrets，在 Fork 中全部手动禁用；默认 `GITHUB_TOKEN` 只读。web 与 server 大套件按根 AGENTS.md 在本地定向运行。不要导入上游生产 secrets。
 
 ## macOS Codeup Preview
 
