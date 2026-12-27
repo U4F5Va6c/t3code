@@ -8,6 +8,7 @@ export const CODEUP_PREVIEW = {
   home: ".t3-codeup-preview",
   serviceHome: ".t3-codeup",
   serviceUnit: "t3code-codeup.service",
+  serviceLogDirectory: "T3Code-Codeup",
   serviceLabel: "io.github.u4f5va6c.t3code.codeup.service",
 } as const;
 

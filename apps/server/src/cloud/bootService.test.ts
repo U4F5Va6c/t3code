@@ -365,6 +365,7 @@ it.layer(NodeServices.layer)("boot service install", (it) => {
             ? "io.github.u4f5va6c.t3code.codeup.service.plist"
             : "t3code-codeup.service",
         );
+        expect(status.logPath).not.toBe(official.logPath);
         expect(yield* fs.readFileString(official.unitPath)).toBe(original);
         commands.length = 0;
         yield* fork.withStopped(Effect.sync(() => commands.push("repair")));

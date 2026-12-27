@@ -91,12 +91,14 @@ const launchdHomeDir = Effect.gen(function* () {
 
 const resolveBootServiceLogPath = Effect.fn("cloud.boot_service.resolve_log_path")(function* (
   logsDir: string,
+  version: string = packageJson.version,
 ) {
   const path = yield* Path.Path;
   const homeDir = yield* launchdHomeDir;
   if (homeDir === "") return path.join(logsDir, BOOT_SERVICE_LOG_FILE);
   // launchd opens these before t3 runs and may lack access to an external T3 home.
-  return path.join(homeDir, "Library", "Logs", "T3Code", BOOT_SERVICE_LOG_FILE);
+  const directory = isCodeupPreviewVersion(version) ? CODEUP_PREVIEW.serviceLogDirectory : "T3Code";
+  return path.join(homeDir, "Library", "Logs", directory, BOOT_SERVICE_LOG_FILE);
 });
 
 // Callers read the result, so only this known path is taken from the unit, never another it names.
@@ -1224,7 +1226,7 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
         new BootServiceCommandError({ step: "stopping the installed service", cause }),
     });
   });
-  const logPath = yield* resolveBootServiceLogPath(input.logsDir);
+  const logPath = yield* resolveBootServiceLogPath(input.logsDir, input.cliVersion);
   const resolveTarget = (systemdUnitDir: string | undefined) => {
     const manager = selectBootServiceManager({
       platform,

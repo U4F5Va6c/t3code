@@ -201,3 +201,29 @@ it("shows placeholders, not zero reviewers and comments, until activity loads", 
   expect(screen.container.innerText).toContain("Comments (0)");
   expect(screen.container.innerText).toContain("None");
 });
+
+it("labels a resolved remark off the diff for a reader who cannot reopen it", async () => {
+  setup();
+  localStorage.removeItem("t3code:pull-request-comment-filter:v1");
+  await using screen = await render({
+    ...detail,
+    commentCount: 1,
+    comments: [
+      {
+        id: "global",
+        kind: "issue-comment",
+        author: null,
+        body: "Settled remark",
+        createdAt: "2026-09-01T00:00:00Z",
+        url: null,
+        path: null,
+        reviewState: null,
+        resolution: { threadId: "global", isResolved: true, isOutdated: false },
+      },
+    ],
+  });
+  await userEvent.click(screen.getByRole("button", { name: "Filter comments" }));
+  await userEvent.click(screen.getByText("Resolved or dismissed"));
+  await userEvent.keyboard("{Escape}");
+  await expect.element(screen.getByText("Resolved", { exact: true })).toBeVisible();
+});

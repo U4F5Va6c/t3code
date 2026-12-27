@@ -1084,7 +1084,7 @@ export const PullRequestSummaryTab = memo(function PullRequestSummaryTab({
         <PullRequestMoreReplies {...item} threadRef={threadRef} />
       ) : null;
     if (
-      thread?.isResolved ||
+      pullRequestCommentResolution(comment, thread)?.isResolved ||
       (pullRequestReviewOutcome(comment.reviewState) === "dismissed" &&
         !isGitLabApprovalWithdrawal(comment, detail.provider))
     ) {
