@@ -1,9 +1,9 @@
-import {
-  type PullRequestCapabilities,
-  type PullRequestReviewRevision,
-  type PullRequestPersistedDraft,
-  type PullRequestViewerPermissions,
-} from "@t3tools/contracts";
+import type {
+  PullRequestCapabilities,
+  PullRequestReviewRevision,
+  PullRequestPersistedDraft,
+  PullRequestViewerPermissions,
+} from "@t3tools/contracts/pullRequest";
 import {
   PullRequestProviderError,
   type ProviderRepositoryRef,

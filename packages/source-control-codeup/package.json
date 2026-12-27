@@ -5,10 +5,7 @@
   "exports": {
     "./server/driver": "./src/server/driver.ts",
     "./server/projex": "./src/server/ProjexIssueTracker.ts",
-    "./shared/definition": {
-      "types": "./src/shared/definition.ts",
-      "import": "./src/shared/definition.ts"
-    }
+    "./shared/definition": "./src/shared/definition.ts"
   },
   "scripts": {
     "test": "vp test run --config ../../vite.config.ts --dir ."

@@ -1,9 +1,7 @@
-import {
-  DEFAULT_CLIENT_SETTINGS,
-  SourceControlProviderKind,
-  type ClientSettings,
-} from "@t3tools/contracts";
-import { EnvironmentId, ProjectId, type PullRequestDetailView } from "@t3tools/contracts";
+import { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { PullRequestDetailView } from "@t3tools/contracts/pullRequest";
+import { DEFAULT_CLIENT_SETTINGS, type ClientSettings } from "@t3tools/contracts/settings";
+import { SourceControlProviderKind } from "@t3tools/contracts/sourceControl";
 import { expect, it, vi } from "vite-plus/test";
 import { userEvent } from "vite-plus/test/browser";
 
@@ -202,4 +200,30 @@ it("shows placeholders, not zero reviewers and comments, until activity loads", 
   await screen.rerender(tab(detail));
   expect(screen.container.innerText).toContain("Comments (0)");
   expect(screen.container.innerText).toContain("None");
+});
+
+it("labels a resolved remark off the diff for a reader who cannot reopen it", async () => {
+  setup();
+  localStorage.removeItem("t3code:pull-request-comment-filter:v1");
+  await using screen = await render({
+    ...detail,
+    commentCount: 1,
+    comments: [
+      {
+        id: "global",
+        kind: "issue-comment",
+        author: null,
+        body: "Settled remark",
+        createdAt: "2026-09-01T00:00:00Z",
+        url: null,
+        path: null,
+        reviewState: null,
+        resolution: { threadId: "global", isResolved: true, isOutdated: false },
+      },
+    ],
+  });
+  await userEvent.click(screen.getByRole("button", { name: "Filter comments" }));
+  await userEvent.click(screen.getByText("Resolved or dismissed"));
+  await userEvent.keyboard("{Escape}");
+  await expect.element(screen.getByText("Resolved", { exact: true })).toBeVisible();
 });

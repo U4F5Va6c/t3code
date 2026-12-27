@@ -3,11 +3,11 @@ import { useAtomValue } from "@effect/atom-react";
 import { connectionErrorText } from "@t3tools/client-runtime/connection";
 import { cliReleaseChannelOf, desktopUpdateChannelOf } from "@t3tools/shared/cliRelease";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
 
-import { APP_VERSION } from "~/branding";
 import { isDesktopLocalConnectionTarget } from "~/connection/desktopLocal";
 import { isElectron } from "~/env";
+import { useRunningAppVersion } from "~/state/desktopUpdate";
 import { useEnvironments } from "~/state/environments";
 import { useCodeupReleaseVersion } from "~/state/releases";
 import { isCodeupPreviewVersion } from "@t3tools/shared/codeupPreview";
@@ -19,8 +19,8 @@ import { useAtomCommand } from "~/state/use-atom-command";
 import {
   getProviderUpdateRunOutcome,
   type ProviderUpdateRunOutcome,
-} from "../ProviderUpdateLaunchNotification.logic";
-import { useProviderUpdates } from "../ProviderUpdatesAction";
+} from "@t3tools/client-runtime/provider-update-all";
+import { useProviderUpdates, useUncheckedProvidersNote } from "../ProviderUpdatesAction";
 import { canUpdateServer, type ServerUpdateOutcome, useServerUpdate } from "../ServerUpdateAction";
 import {
   type ChannelSwitchRelease,
@@ -73,9 +73,10 @@ export function useUpdateEverything(
   channelSwitch?: ChannelSwitchRelease,
   lookUpNewest = false,
 ) {
-  const codeupRelease = useCodeupReleaseVersion(isCodeupPreviewVersion(APP_VERSION));
   const { environments } = useEnvironments();
   const resolve = useMessages();
+  const appVersion = useRunningAppVersion();
+  const codeupRelease = useCodeupReleaseVersion(isCodeupPreviewVersion(appVersion));
   const environmentIds = environmentIdsKey(environments.map(({ environmentId }) => environmentId));
   const sessionStates = useAtomValue(environmentSessionStatesAtom(environmentIds));
   const updateStates = useAtomValue(environmentUpdateStatesAtom(environmentIds));
@@ -95,19 +96,23 @@ export function useUpdateEverything(
   // mirror that trails the registry, so it keeps the version this app found.
   const registry = useAtomValue(
     lookUpNewest &&
-      !isCodeupPreviewVersion(APP_VERSION) &&
+      !isCodeupPreviewVersion(appVersion) &&
       localUpdateVersion !== null &&
-      cliReleaseChannelOf(APP_VERSION) !== "preview" &&
+      cliReleaseChannelOf(appVersion) !== "preview" &&
       machines.every((machine) => machine.serverConfig?.managedPolicy === undefined)
-      ? npmReleaseAtom(desktopUpdateChannelOf(APP_VERSION))
+      ? npmReleaseAtom(desktopUpdateChannelOf(appVersion))
       : noRegistryLookupAtom,
   );
   const targetVersion = resolveFleetTargetVersion(
-    localUpdateVersion ?? codeupRelease.data ?? APP_VERSION,
+    localUpdateVersion ?? codeupRelease.data ?? appVersion,
     AsyncResult.isSuccess(registry) ? (registry.value?.version ?? null) : null,
   );
-  const { targets: servers, skipped } = channelSwitch
-    ? collectChannelSwitchTargets(machines, channelSwitch, resolve)
+  const {
+    targets: servers,
+    skipped,
+    hasRefusal,
+  } = channelSwitch
+    ? { ...collectChannelSwitchTargets(machines, channelSwitch, resolve), hasRefusal: false }
     : collectServerUpdateTargets(machines, targetVersion, resolve);
   // Track-only hosts save a setting and restart nothing, so they are neither listed nor counted.
   const moving = servers.filter((server) => server.trackOnly !== true);
@@ -115,6 +120,7 @@ export function useUpdateEverything(
   const providerUpdates = useProviderUpdates();
   // A track switch moves app and servers only; provider updates stay a separate choice.
   const providers = channelSwitch ? { machines: [], updateAll: async () => [] } : providerUpdates;
+  const uncheckedProvidersNote = useUncheckedProvidersNote();
   const updateServer = useServerUpdate();
   const stageServerUpdate = useAtomCommand(serverEnvironment.stageServerUpdate, {
     reportFailure: false,
@@ -133,9 +139,11 @@ export function useUpdateEverything(
 
   return {
     hasUpdates: servers.length > 0 || providers.machines.length > 0,
+    hasRefusedServer: hasRefusal,
     machines,
     ...view,
     restarts,
+    uncheckedProvidersNote: channelSwitch ? null : uncheckedProvidersNote,
     run: async ({
       downloadLocal,
       resolveInstallVersion,

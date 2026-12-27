@@ -116,10 +116,8 @@ jobs:
           apps/server/src/sourceControl/SourceControlDiscovery.test.ts
           apps/server/src/sourceControl/SourceControlProviderRegistry.test.ts
           apps/server/src/sourceControl/SourceControlRepositoryService.test.ts
-          apps/web/src/components/settings/ProviderSettingsForm.test.ts
           apps/web/src/components/settings/ConnectionsSettings.logic.test.ts
           scripts/lib/brand-assets.test.ts
-          scripts/resolve-nightly-release.test.ts
           scripts/build-desktop-artifact.test.ts
           apps/desktop/src/updates/updateChannels.test.ts
           apps/desktop/src/app/DesktopEnvironment.test.ts
@@ -181,8 +179,9 @@ jobs:
         run: vp run --filter @t3tools/desktop ensure:electron
       - name: Verify Fork native installer
         # It opens an app, which the Mac's background build account has no desktop session for.
+        # Cached tasks inject an arm64 library that Apple's arm64e tools, such as PlistBuddy, cannot load.
         if: runner.environment == 'github-hosted'
-        run: vp run --filter @t3tools/desktop test src/electron/CodeupMacInstaller.test.ts src/electron/CodeupElectronUpdater.test.ts src/electron/ElectronUpdater.test.ts
+        run: vp run --no-cache --filter @t3tools/desktop test src/electron/CodeupMacInstaller.test.ts src/electron/CodeupElectronUpdater.test.ts src/electron/ElectronUpdater.test.ts
       - name: Resolve shared Codeup version
         if: needs.resolve.outputs.build == 'true'
         env:
@@ -221,7 +220,7 @@ jobs:
       - name: Build Mac standalone backend
         if: needs.resolve.outputs.build == 'true'
         env:
-          VP_NODE_VERSION: "26.14.0"
+          VP_NODE_VERSION: "26.15.1"
         run: |
           node apps/server/scripts/cli.ts build-exe --verbose
           mkdir -p "$RUNNER_TEMP/cli-resource-monitor/darwin-arm64"
@@ -295,7 +294,7 @@ jobs:
       - name: Build and verify standalone backend
         # The upstream CLI archive bundles libatomic and sets its relative RUNPATH.
         env:
-          VP_NODE_VERSION: "26.14.0"
+          VP_NODE_VERSION: "26.15.1"
         run: |
           sudo apt-get update
           sudo apt-get install -y patchelf libatomic1

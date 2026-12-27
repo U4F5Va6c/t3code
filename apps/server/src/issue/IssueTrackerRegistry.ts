@@ -4,8 +4,9 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
-import type { HttpClient } from "effect/http";
-import { IssueTrackerKind, SourceControlProviderKind } from "@t3tools/contracts";
+import type * as HttpClient from "effect/http/HttpClient";
+import { IssueTrackerKind } from "@t3tools/contracts/issue";
+import { SourceControlProviderKind } from "@t3tools/contracts/sourceControl";
 import {
   isStandaloneIssueTracker,
   type IssueTrackerApi,

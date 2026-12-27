@@ -2,7 +2,7 @@ import {
   type PullRequestRef,
   type PullRequestReviewRevision,
   PullRequestReviewCommentDraft,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/pullRequest";
 import * as Schema from "effect/Schema";
 import { create } from "zustand";
 import { persist, type PersistStorage } from "zustand/middleware";

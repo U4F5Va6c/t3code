@@ -1,5 +1,5 @@
 import * as KeyedLock from "@t3tools/shared/KeyedLock";
-import { SourceControlProviderError, type ChangeRequest } from "@t3tools/contracts";
+import { SourceControlProviderError, type ChangeRequest } from "@t3tools/contracts/sourceControl";
 import * as SourceControlHost from "@t3tools/source-control-core/server/SourceControlHost";
 import * as SourceControlProvider from "@t3tools/source-control-core/server/SourceControlProvider";
 import * as DateTime from "effect/DateTime";

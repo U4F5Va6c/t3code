@@ -1,9 +1,5 @@
-import {
-  PositiveInt,
-  settingsSecretLiteral,
-  TrimmedNonEmptyString,
-  TrimmedString,
-} from "@t3tools/contracts";
+import { PositiveInt, TrimmedNonEmptyString, TrimmedString } from "@t3tools/contracts/baseSchemas";
+import { settingsSecretLiteral } from "@t3tools/contracts/settingsSecretValue";
 import { collectUint8StreamText } from "@t3tools/provider-core/server/collectStreamText";
 import { readSourceControlHostSettings } from "@t3tools/source-control-core/shared/definition";
 import * as SourceControlHost from "@t3tools/source-control-core/server/SourceControlHost";

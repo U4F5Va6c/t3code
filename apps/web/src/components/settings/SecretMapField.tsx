@@ -1,5 +1,8 @@
 import { useState } from "react";
-import { isSecretReference, type SettingsSecretValue } from "@t3tools/contracts";
+import {
+  isSecretReference,
+  type SettingsSecretValue,
+} from "@t3tools/contracts/settingsSecretValue";
 import { PlusIcon, XIcon } from "lucide-react";
 import { T, useGT } from "gt-react";
 

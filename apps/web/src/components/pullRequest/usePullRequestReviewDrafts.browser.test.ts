@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { render } from "../../../test/render";
 import { expect, it, vi } from "vite-plus/test";
-import { EnvironmentId, ProjectId } from "@t3tools/contracts";
+import { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 const connection = vi.hoisted(() => ({ phase: "offline" }));
 const commands = vi.hoisted(() => ({
   list: vi.fn(),
