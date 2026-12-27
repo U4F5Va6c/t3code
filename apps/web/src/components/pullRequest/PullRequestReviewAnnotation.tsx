@@ -1,10 +1,6 @@
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
-/**
- * Pull-request-specific annotations: conversations already on the host and comments queued for
- * the review being written. New comment composition uses the shared diff annotation.
- */
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type {
-  EnvironmentId,
   PullRequestActor,
   PullRequestDiffSide,
   PullRequestRef,
@@ -12,7 +8,7 @@ import type {
   PullRequestReviewThread,
   PullRequestThreadCommentsResult,
   PullRequestThreadComment,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/pullRequest";
 import {
   HammerIcon,
   MessageSquareIcon,
@@ -49,34 +45,34 @@ import { PullRequestActorAvatar, PullRequestActorLabel } from "./pullRequestPres
 import { PullRequestMarkdown } from "./PullRequestMarkdown";
 import { PullRequestMarkdownEditor } from "./PullRequestMarkdownEditor";
 import { PullRequestReactionBar } from "./PullRequestReactions";
-import type { PendingReviewComment } from "./pullRequestReviewStore";
+import { type PendingReviewComment, usePullRequestReviewStore } from "./pullRequestReviewStore";
 import {
   PullRequestMarkdownTextarea,
   type PullRequestCompletionScope,
 } from "./PullRequestMarkdownTextarea";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
-interface UnsentReply {
-  readonly text: string;
+interface OpenEditors {
   readonly open: boolean;
   readonly edit?: { readonly id: string; readonly text: string } | null;
 }
-const NO_REPLY: UnsentReply = { text: "", open: false };
+const NO_EDITORS: OpenEditors = { open: false };
 // The diff viewer remounts a file's conversations when a push re-keys it, so drafts live outside.
 // A send that finishes after such a remount clears the reply the new card shows.
-const unsentReplies = new Map<string, UnsentReply>();
-const unsentReplyListeners = new Set<() => void>();
-const subscribeUnsentReplies = (listener: () => void) => {
-  unsentReplyListeners.add(listener);
+// The reply's text is in the review store, which also survives a reload.
+const openEditors = new Map<string, OpenEditors>();
+const openEditorListeners = new Set<() => void>();
+const subscribeOpenEditors = (listener: () => void) => {
+  openEditorListeners.add(listener);
   return () => {
-    unsentReplyListeners.delete(listener);
+    openEditorListeners.delete(listener);
   };
 };
-const keepUnsentReply = (key: string, change: Partial<UnsentReply>) => {
-  const next = { ...(unsentReplies.get(key) ?? NO_REPLY), ...change };
-  if (next.text === "" && !next.open && !next.edit) unsentReplies.delete(key);
-  else unsentReplies.set(key, next);
-  for (const listener of unsentReplyListeners) listener();
+const keepOpenEditors = (key: string, change: Partial<OpenEditors>) => {
+  const next = { ...(openEditors.get(key) ?? NO_EDITORS), ...change };
+  if (!next.open && !next.edit) openEditors.delete(key);
+  else openEditors.set(key, next);
+  for (const listener of openEditorListeners) listener();
 };
 
 const CARD_CLASS =
@@ -342,16 +338,17 @@ export function ReviewThreadCard({
     reference.number,
     thread.id,
   ]);
-  const {
-    text: reply,
-    open: replying,
-    edit,
-  } = useSyncExternalStore(subscribeUnsentReplies, () => unsentReplies.get(replyKey) ?? NO_REPLY);
-  const setReply = (text: string) => keepUnsentReply(replyKey, { text });
-  const setReplying = (open: boolean) => keepUnsentReply(replyKey, { open });
+  const { open: replying, edit } = useSyncExternalStore(
+    subscribeOpenEditors,
+    () => openEditors.get(replyKey) ?? NO_EDITORS,
+  );
+  const reply = usePullRequestReviewStore((store) => store.commentBodies[replyKey] ?? "");
+  const setCommentBody = usePullRequestReviewStore((store) => store.setCommentBody);
+  const setReply = (text: string) => setCommentBody(replyKey, text);
+  const setReplying = (open: boolean) => keepOpenEditors(replyKey, { open });
   const editingId = edit?.id ?? null;
   const setEdit = (next: { id: string; text: string } | null) =>
-    keepUnsentReply(replyKey, { edit: next });
+    keepOpenEditors(replyKey, { edit: next });
   const [savingEdit, setSavingEdit] = useState(false);
   const sendingRef = useRef(false);
   const replyRef = useRef<HTMLTextAreaElement>(null);
@@ -380,7 +377,7 @@ export function ReviewThreadCard({
           : previous,
       );
       // A remounted card may hold a newer draft than the one this save sent.
-      const current = unsentReplies.get(replyKey)?.edit;
+      const current = openEditors.get(replyKey)?.edit;
       if (current?.id === commentId && current.text === body) setEdit(null);
     }
   };
@@ -403,7 +400,7 @@ export function ReviewThreadCard({
         : previous,
     );
     // Text typed while the reply was in flight was not sent; keep it open.
-    if (unsentReplies.get(replyKey)?.text !== text) return;
+    if (usePullRequestReviewStore.getState().commentBodies[replyKey] !== text) return;
     setReply("");
     setReplying(false);
   };

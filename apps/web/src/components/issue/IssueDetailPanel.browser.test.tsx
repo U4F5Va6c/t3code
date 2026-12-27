@@ -1,7 +1,8 @@
-import { EnvironmentId, IssueTrackerKind, type IssueDetail } from "@t3tools/contracts";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { IssueTrackerKind, type IssueDetail } from "@t3tools/contracts/issue";
 import * as Cause from "effect/Cause";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import type { Atom as QueryAtom } from "effect/reactivity/Atom";
+import type * as Atom from "effect/reactivity/Atom";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
@@ -124,7 +125,7 @@ vi.mock(import("~/state/issues"), async (original) => {
       Cause.fail("This tracker has no working credentials."),
     ),
   );
-  const details = new Map<string, QueryAtom<AsyncResult.AsyncResult<IssueDetail, string>>>([
+  const details = new Map<string, Atom.Atom<AsyncResult.AsyncResult<IssueDetail, string>>>([
     ["404", failedAtom],
     [serviceDeskDetail.key, serviceDeskAtom],
     ["SUP-13", otherIssueAtom],
@@ -134,7 +135,7 @@ vi.mock(import("~/state/issues"), async (original) => {
     AsyncResult.success({
       labels: [
         { name: "bug", color: "d73a4a", description: null },
-        { name: "docs", color: "0075ca", description: null },
+        { name: "docs", color: "0075ca", description: "API مفتاح الوصول إلى الخدمة" },
       ],
       assignees: [
         { id: "1", login: "alice", name: null, avatarUrl: null },
@@ -304,6 +305,17 @@ describe("IssueDetailPanel", () => {
     } finally {
       (detail as { title: string }).title = title;
     }
+  });
+
+  it("lays a mostly right-to-left label description out right to left", async () => {
+    setComments([]);
+    await using _screen = await render(
+      <IssueDetailPanel environmentId={"env-1" as never} reference={reference} />,
+    );
+    await page.getByRole("combobox", { name: "Change labels" }).click();
+    const description = page.getByText("API مفتاح الوصول إلى الخدمة", { exact: true });
+    await expect.element(description).toBeVisible();
+    expect(getComputedStyle(description.element()).direction).toBe("rtl");
   });
 
   it("offers the issue on GitHub when it fails to load", async () => {

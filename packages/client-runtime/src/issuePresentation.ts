@@ -1,4 +1,10 @@
-import type { IssueActor, IssueDetail, IssueEvent, IssueSummary } from "@t3tools/contracts";
+import type {
+  IssueActor,
+  IssueDetail,
+  IssueEvent,
+  IssueSummary,
+  ThreadIssueLink,
+} from "@t3tools/contracts/issue";
 import { mSource, msg } from "gt-i18n";
 import type { M } from "gt-i18n";
 
@@ -15,6 +21,27 @@ export function issueActorDisplayName(
   actor: IssueActor | null,
 ): string | undefined {
   return tracker === "projex" ? actor?.name?.trim() || undefined : undefined;
+}
+
+type IssueKeyFields = Pick<IssueDetail, "scope" | "displayKey">;
+type IssueLabelFields = IssueKeyFields & Pick<IssueSummary, "tracker" | "scopeName">;
+
+/** A team key already includes its scope, while an issue number needs its repository. */
+export function issueKeyIncludesScope({ scope, displayKey }: IssueKeyFields) {
+  return displayKey.startsWith(`${scope}-`);
+}
+
+export function issueDisplayKey(issue: IssueLabelFields) {
+  const scope = issueKeyIncludesScope(issue) ? null : issueScopeLabel(issue);
+  return scope === null ? issue.displayKey : `${scope} ${issue.displayKey}`;
+}
+
+/** iOS fits a choice on one line, so the repository shows only when the issues are from several. */
+export function issueChoiceLabels(issues: ReadonlyArray<ThreadIssueLink>) {
+  const sameScope = issues.every((issue) => issue.scope === issues[0]?.scope);
+  return issues.map(
+    (issue) => `${sameScope ? issue.displayKey : issueDisplayKey(issue)} · ${issue.title}`,
+  );
 }
 
 /** "completed" → "Completed"; a reason the tracker spells with a dash reads as words. */

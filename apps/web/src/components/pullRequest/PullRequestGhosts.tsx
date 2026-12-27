@@ -1,5 +1,6 @@
 import { sourceControlRepositoryLabel } from "@t3tools/client-runtime/source-control-clients";
-import type { PullRequestListEntry, PullRequestSummary, ScopedThreadRef } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { PullRequestListEntry, PullRequestSummary } from "@t3tools/contracts/pullRequest";
 import { textDirection } from "~/textDirection";
 import {
   ArrowLeftIcon,

@@ -1,4 +1,4 @@
-import { DESKTOP_UPDATE_RESTART_MARKER_FILE } from "@t3tools/contracts";
+import { DESKTOP_UPDATE_RESTART_MARKER_FILE } from "@t3tools/contracts/desktopBootstrap";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Config from "effect/Config";
 import * as Context from "effect/Context";
@@ -10,9 +10,10 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
+import * as Random from "effect/Random";
 import * as Schedule from "effect/Schedule";
-import { CliError } from "effect/cli";
-import { HttpClient } from "effect/http";
+import * as CliError from "effect/cli/CliError";
+import * as HttpClient from "effect/http/HttpClient";
 import * as Schema from "effect/Schema";
 
 import { CLI_RELEASE_BASE_URL_ENV } from "@t3tools/shared/cliRelease";
@@ -56,6 +57,7 @@ import {
   serviceTaskIsDisabled,
   serviceUnitBaseDirOf as bootServiceBaseDirOf,
   serviceUnitEnvironmentValueOf,
+  serviceUnitLogPathOf,
   parseServiceState,
   serviceStateActiveVersion,
   serviceStateHasPendingUpdate,
@@ -78,6 +80,46 @@ export const BOOT_SERVICE_LAUNCHD_LABEL = isCodeupPreviewVersion(packageJson.ver
   : "com.t3tools.t3code.service";
 export const BOOT_SERVICE_PLIST_FILE = `${BOOT_SERVICE_LAUNCHD_LABEL}.plist`;
 export const BOOT_SERVICE_LOG_FILE = "boot-service.log";
+
+const launchdHomeDir = Effect.gen(function* () {
+  if ((yield* HostProcess.Platform) !== "darwin") return "";
+  return (
+    (yield* Config.String("HOME").pipe(Config.withDefault(""))) ||
+    (yield* HostProcess.HomeDirectory)
+  );
+});
+
+const resolveBootServiceLogPath = Effect.fn("cloud.boot_service.resolve_log_path")(function* (
+  logsDir: string,
+) {
+  const path = yield* Path.Path;
+  const homeDir = yield* launchdHomeDir;
+  if (homeDir === "") return path.join(logsDir, BOOT_SERVICE_LOG_FILE);
+  // launchd opens these before t3 runs and may lack access to an external T3 home.
+  return path.join(homeDir, "Library", "Logs", "T3Code", BOOT_SERVICE_LOG_FILE);
+});
+
+// Callers read the result, so only this known path is taken from the unit, never another it names.
+const legacyBootServiceLogPathOf = (
+  fs: FileSystem.FileSystem,
+  path: Path.Path,
+  logsDir: string,
+  unit: string,
+) => {
+  const unitPath = serviceUnitLogPathOf(unit);
+  if (unitPath === undefined || path.basename(unitPath) !== BOOT_SERVICE_LOG_FILE) {
+    return Effect.undefined;
+  }
+  // The unit may name a linked T3 home by its other path.
+  const canonicalPath = (dir: string) =>
+    fs.realPath(dir).pipe(Effect.orElseSucceed(() => path.resolve(dir)));
+  return Effect.zipWith(
+    canonicalPath(path.dirname(unitPath)),
+    canonicalPath(logsDir),
+    (unitDir, dir) => (unitDir === dir ? path.join(logsDir, BOOT_SERVICE_LOG_FILE) : undefined),
+  );
+};
+
 /** `schtasks /Query /HRESULT` exits with this when the task is not registered. */
 const WINDOWS_TASK_NOT_FOUND = 0x80070002;
 /** Task Scheduler keeps its own copy; this one lets status and repair read the task back. */
@@ -164,60 +206,87 @@ function escapeXmlText(value: string): string {
 }
 
 /** Launch agents cannot rely on the user's shell or PATH. */
-export function renderBootServicePlist(
-  plan: BootServicePlan,
-  options: { readonly homeDir: string; readonly environmentPath: string },
-): string {
-  // Allow 90s stops for update handoffs.
-  // Interactive avoids background throttling.
-  // AbandonProcessGroup=false reaps agents only on launcher exit, preserving them across child updates.
+function renderLaunchAgentPlist(agent: {
+  readonly label: string;
+  readonly program: ReadonlyArray<string>;
+  readonly environment: Readonly<Record<string, string | undefined>>;
+  readonly homeDir: string;
+  readonly logPath: string;
+  readonly keepAlive: boolean;
+  readonly extraKeys?: ReadonlyArray<string>;
+}): string {
   return [
     `<?xml version="1.0" encoding="UTF-8"?>`,
     `<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">`,
     `<plist version="1.0">`,
     `<dict>`,
     `  <key>Label</key>`,
-    `  <string>${escapeXmlText(NodePath.basename(plan.unitPath, ".plist"))}</string>`,
+    `  <string>${escapeXmlText(agent.label)}</string>`,
     `  <key>ProgramArguments</key>`,
     `  <array>`,
-    ...plan.program.map((argument) => `    <string>${escapeXmlText(argument)}</string>`),
+    ...agent.program.map((argument) => `    <string>${escapeXmlText(argument)}</string>`),
     `  </array>`,
     `  <key>EnvironmentVariables</key>`,
     `  <dict>`,
-    `    <key>PATH</key>`,
-    `    <string>${escapeXmlText(options.environmentPath)}</string>`,
-    `    <key>T3CODE_HOME</key>`,
-    `    <string>${escapeXmlText(plan.baseDir)}</string>`,
-    ...(plan.installBinDir === undefined
-      ? []
-      : [
-          `    <key>T3CODE_INSTALL_BIN_DIR</key>`,
-          `    <string>${escapeXmlText(plan.installBinDir)}</string>`,
-        ]),
-    `    <key>${SERVICE_UNIT_ENV}</key>`,
-    `    <string>${escapeXmlText(NodePath.basename(plan.unitPath))}</string>`,
+    ...Object.entries(agent.environment).flatMap(([name, value]) =>
+      value === undefined
+        ? []
+        : [`    <key>${name}</key>`, `    <string>${escapeXmlText(value)}</string>`],
+    ),
     `  </dict>`,
     `  <key>WorkingDirectory</key>`,
-    `  <string>${escapeXmlText(options.homeDir)}</string>`,
+    `  <string>${escapeXmlText(agent.homeDir)}</string>`,
     `  <key>RunAtLoad</key>`,
     `  <true/>`,
     `  <key>KeepAlive</key>`,
-    `  <true/>`,
-    `  <key>ThrottleInterval</key>`,
-    `  <integer>5</integer>`,
-    `  <key>ExitTimeOut</key>`,
-    `  <integer>90</integer>`,
-    `  <key>ProcessType</key>`,
-    `  <string>Interactive</string>`,
+    `  <${agent.keepAlive}/>`,
+    ...(agent.extraKeys ?? []),
     `  <key>StandardOutPath</key>`,
-    `  <string>${escapeXmlText(plan.logPath)}</string>`,
+    `  <string>${escapeXmlText(agent.logPath)}</string>`,
     `  <key>StandardErrorPath</key>`,
-    `  <string>${escapeXmlText(plan.logPath)}</string>`,
+    `  <string>${escapeXmlText(agent.logPath)}</string>`,
     `</dict>`,
     `</plist>`,
     ``,
   ].join("\n");
 }
+
+export function renderBootServicePlist(
+  plan: BootServicePlan,
+  options: { readonly homeDir: string; readonly environmentPath: string },
+): string {
+  return renderLaunchAgentPlist({
+    label: NodePath.basename(plan.unitPath, ".plist"),
+    program: plan.program,
+    environment: {
+      PATH: options.environmentPath,
+      T3CODE_HOME: plan.baseDir,
+      T3CODE_INSTALL_BIN_DIR: plan.installBinDir,
+      [SERVICE_UNIT_ENV]: NodePath.basename(plan.unitPath),
+    },
+    homeDir: options.homeDir,
+    logPath: plan.logPath,
+    keepAlive: true,
+    // Allow 90s stops for update handoffs.
+    // Interactive avoids background throttling.
+    // AbandonProcessGroup=false reaps agents only on launcher exit, preserving them across child updates.
+    extraKeys: [
+      `  <key>ThrottleInterval</key>`,
+      `  <integer>5</integer>`,
+      `  <key>ExitTimeOut</key>`,
+      `  <integer>90</integer>`,
+      `  <key>ProcessType</key>`,
+      `  <string>Interactive</string>`,
+    ],
+  });
+}
+
+const LAUNCHD_HANDOFF_SCRIPT =
+  'plist=$1; target=$2; shift 2; "$@"; status=$?; rm -f "$plist"; launchctl bootout "$target" >/dev/null 2>&1 || true; exit "$status"';
+
+// Shell, not `t3 service restart`: the unit's launcher copy lacks the modules a CLI command loads.
+const LAUNCHD_RELOAD_SCRIPT =
+  'launchctl bootout --wait "$1"; launchctl enable "$1"; launchctl bootstrap "$2" "$3" || launchctl bootstrap "$2" "$3"';
 
 /**
  * Task Scheduler can neither set variables nor redirect output, so the launcher takes them as
@@ -330,6 +399,21 @@ const scheduledTaskPath = (path: Path.Path, localAppData: string) =>
 
 const launchdPlistPath = (path: Path.Path, homeDir: string) =>
   path.join(homeDir, "Library", "LaunchAgents", BOOT_SERVICE_PLIST_FILE);
+
+/** A launch agent installed before logs moved to Library appends to the T3 home until repaired. */
+export const installedBootServiceLogPath = Effect.fn("cloud.boot_service.installed_log_path")(
+  function* (logsDir: string) {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const logPath = yield* resolveBootServiceLogPath(logsDir);
+    const homeDir = yield* launchdHomeDir;
+    if (homeDir === "") return logPath;
+    const unit = yield* fs.readFileString(launchdPlistPath(path, homeDir)).pipe(Effect.option);
+    return Option.isSome(unit)
+      ? ((yield* legacyBootServiceLogPathOf(fs, path, logsDir, unit.value)) ?? logPath)
+      : logPath;
+  },
+);
 
 function systemdManager(input: {
   readonly path: Path.Path;
@@ -1140,7 +1224,7 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
         new BootServiceCommandError({ step: "stopping the installed service", cause }),
     });
   });
-  const logPath = path.join(input.logsDir, BOOT_SERVICE_LOG_FILE);
+  const logPath = yield* resolveBootServiceLogPath(input.logsDir);
   const resolveTarget = (systemdUnitDir: string | undefined) => {
     const manager = selectBootServiceManager({
       platform,
@@ -1297,9 +1381,14 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
   const succeeded = (result: Option.Option<ProcessRunner.ProcessRunOutput>) =>
     Option.isSome(result) && result.value.code === 0;
   const launchdLabel = path.basename(unitPath, ".plist");
-  const launchdJobLoaded = probe("launchctl", ["print", `gui/${uid}/${launchdLabel}`]).pipe(
-    Effect.map(succeeded),
+  const launchdJobState = probe("launchctl", ["print", `gui/${uid}/${launchdLabel}`]).pipe(
+    Effect.map((result) => {
+      if (succeeded(result)) return "loaded";
+      // launchctl exits 113 when the service is absent from the gui domain.
+      return Option.isSome(result) && result.value.code === 113 ? "unloaded" : "unknown";
+    }),
   );
+  const launchdJobLoaded = Effect.map(launchdJobState, (state) => state === "loaded");
   const readLaunchdProblems = Effect.fn("cloud.boot_service.read_launchd_problems")(function* () {
     const [loaded, disabled] = yield* Effect.all(
       [launchdJobLoaded, probe("launchctl", ["print-disabled", `gui/${uid}`])],
@@ -1444,6 +1533,53 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
     );
   const handOffRestart = (handoff: BootServiceHandoff) =>
     runSteps(handoff.prepare).pipe(Effect.andThen(stopForRestart(handoff.restart, true)));
+  // `bootout` from inside the launch agent kills this process before `bootstrap` runs, so a
+  // one-shot agent runs the command outside that job. Only a reload picks up a rewritten plist.
+  const handOffToLaunchAgent = Effect.fn("cloud.boot_service.hand_off_to_launch_agent")(function* (
+    program: ReadonlyArray<string>,
+    run: typeof runSteps = runSteps,
+  ) {
+    const domainTarget = `gui/${uid}`;
+    const runtimeDir = path.join(input.baseDir, "runtime");
+    const id = (yield* Random.nextIntBetween(0, 0xffffffff)).toString(16).padStart(8, "0");
+    const label = `${launchdLabel}.handoff.${id}`;
+    const plistPath = path.join(runtimeDir, `.handoff-${id}.plist`);
+    const plist = renderLaunchAgentPlist({
+      label,
+      program: [
+        "/bin/sh",
+        "-c",
+        LAUNCHD_HANDOFF_SCRIPT,
+        "_",
+        plistPath,
+        `${domainTarget}/${label}`,
+        ...program,
+      ],
+      environment: {
+        HOME: homeDir,
+        PATH: environmentPath,
+        T3CODE_INSTALL_BIN_DIR: installBinDir,
+        [SERVICE_UNIT_ENV]: "",
+      },
+      homeDir,
+      logPath,
+      keepAlive: false,
+    });
+    yield* fs.makeDirectory(runtimeDir, { recursive: true }).pipe(
+      Effect.andThen(fs.writeFileString(plistPath, plist, { mode: 0o600 })),
+      Effect.mapError((cause) => new BootServiceInstallError({ cause })),
+      Effect.andThen(
+        run([
+          {
+            step: "handing off to a one-shot launch agent",
+            command: "launchctl",
+            args: ["bootstrap", domainTarget, plistPath],
+          },
+        ]),
+      ),
+      Effect.onError(() => fs.remove(plistPath, { force: true }).pipe(Effect.ignore)),
+    );
+  });
 
   const install = Effect.fn("cloud.boot_service.install")(function* (options?: {
     readonly allowDowngrade?: boolean;
@@ -1470,7 +1606,7 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
     });
     yield* refuseOtherBaseDir;
     yield* fs
-      .makeDirectory(input.logsDir, { recursive: true })
+      .makeDirectory(path.dirname(logPath), { recursive: true })
       .pipe(Effect.mapError((cause) => new BootServiceInstallError({ cause })));
 
     if (manager.kind === "systemd") {
@@ -1544,6 +1680,26 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
         "--base-dir",
         // systemd expands $VAR in arguments (not in the executable path).
         input.baseDir.replaceAll("$", () => "$$"),
+        ...(options?.allowDowngrade === true ? ["--allow-downgrade"] : []),
+      ]);
+      const unit = yield* readUnit().pipe(
+        Effect.mapError((cause) => new BootServiceInstallError({ cause })),
+      );
+      return { ...planForUnit(unit), handedOff: true };
+    }
+    if (
+      installed &&
+      start &&
+      runningInsideService &&
+      manager.kind === "launchd" &&
+      (yield* launchdJobState) !== "unloaded"
+    ) {
+      yield* handOffToLaunchAgent([
+        runtimePaths.entryPath,
+        "service",
+        "install",
+        "--base-dir",
+        input.baseDir,
         ...(options?.allowDowngrade === true ? ["--allow-downgrade"] : []),
       ]);
       const unit = yield* readUnit().pipe(
@@ -1689,6 +1845,27 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
     const installedBaseDir = bootServiceBaseDirOf(unit.value);
     if (installedBaseDir === undefined || !(yield* isThisHome(installedBaseDir))) {
       return "skipped" as const;
+    }
+    if (
+      runningInsideService &&
+      manager.kind === "launchd" &&
+      (yield* launchdJobState) !== "unloaded"
+    ) {
+      const domainTarget = `gui/${uid}`;
+      yield* handOffToLaunchAgent(
+        [
+          "/bin/sh",
+          "-c",
+          LAUNCHD_RELOAD_SCRIPT,
+          "_",
+          `${domainTarget}/${launchdLabel}`,
+          domainTarget,
+          unitPath,
+        ],
+        // Marked like the other queued restarts, so the outgoing server keeps its relay tunnel.
+        (steps) => stopForRestart(steps, true),
+      );
+      return "queued" as const;
     }
     // Writes no state, and the launcher lets an update transition in flight
     // finish before the queued stop tears it down.
@@ -1843,7 +2020,8 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
         state?.activeVersion === input.cliVersion &&
         state?.update?.status !== "pending",
       unitPath,
-      logPath,
+      logPath:
+        (yield* legacyBootServiceLogPathOf(fs, path, input.logsDir, thisHomeUnit)) ?? logPath,
     };
   }).pipe(
     Effect.mapError((cause) => new BootServiceInstallError({ cause })),

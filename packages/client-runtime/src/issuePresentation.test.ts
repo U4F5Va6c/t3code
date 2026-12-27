@@ -1,7 +1,12 @@
-import type { IssueDetail, IssueState } from "@t3tools/contracts";
+import { type IssueDetail, type IssueState, IssueTrackerKind } from "@t3tools/contracts/issue";
 import { describe, expect, it } from "vite-plus/test";
 
-import { issueActorDisplayName, issueScopeLabel, issueWriteAccess } from "./issuePresentation.ts";
+import {
+  issueActorDisplayName,
+  issueDisplayKey,
+  issueScopeLabel,
+  issueWriteAccess,
+} from "./issuePresentation.ts";
 
 describe("issue labels", () => {
   it("uses a ProjeX project name when known and keeps repository paths for git trackers", () => {
@@ -9,6 +14,8 @@ describe("issue labels", () => {
     expect(issueScopeLabel({ ...project, scopeName: "项目名称" })).toBe("项目名称");
     expect(issueScopeLabel(project)).toBeNull();
     expect(issueScopeLabel({ tracker: "github", scope: "owner/repo" })).toBe("owner/repo");
+    const tracker = IssueTrackerKind.make("projex");
+    expect(issueDisplayKey({ ...project, tracker, displayKey: "ABC-1" })).toBe("ABC-1");
   });
 
   it("prefers a ProjeX name without changing other trackers' actor labels", () => {

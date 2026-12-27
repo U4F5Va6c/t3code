@@ -1,4 +1,4 @@
-import { PullRequestCheck, PullRequestComment } from "@t3tools/contracts";
+import { PullRequestCheck, PullRequestComment } from "@t3tools/contracts/pullRequest";
 import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vite-plus/test";
 

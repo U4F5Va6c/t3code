@@ -1,4 +1,4 @@
-import { AtomRegistry } from "effect/reactivity";
+import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { afterAll, afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { codeupReleaseAtom } from "./releases";

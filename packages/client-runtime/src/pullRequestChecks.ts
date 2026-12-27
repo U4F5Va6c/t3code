@@ -1,4 +1,8 @@
-import type { PullRequestCheck, PullRequestChecks, PullRequestDetail } from "@t3tools/contracts";
+import type {
+  PullRequestCheck,
+  PullRequestChecks,
+  PullRequestDetail,
+} from "@t3tools/contracts/pullRequest";
 import { mSource, msg } from "gt-i18n";
 import type { M } from "gt-i18n";
 

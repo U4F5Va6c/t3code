@@ -1,10 +1,10 @@
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type {
-  EnvironmentId,
   PullRequestDraftList,
   PullRequestRef,
   PullRequestReviewCommentDraft,
   PullRequestReviewRevision,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/pullRequest";
 import { useAtomValue } from "@effect/atom-react";
 import { getMessages, msg } from "gt-react";
 import { useEffect, useEffectEvent } from "react";

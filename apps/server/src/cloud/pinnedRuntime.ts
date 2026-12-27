@@ -14,7 +14,10 @@ import * as Semaphore from "effect/Semaphore";
 // oxlint-disable-next-line effecttsgo/node-builtin-import -- Effect FileSystem has no filesystem-capacity operation.
 import * as NodeFSP from "node:fs/promises";
 import { isCodeupPreviewVersion } from "@t3tools/shared/codeupPreview";
-import { HttpClient, HttpClientError, HttpClientRequest, HttpClientResponse } from "effect/http";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientError from "effect/http/HttpClientError";
+import * as HttpClientRequest from "effect/http/HttpClientRequest";
+import * as HttpClientResponse from "effect/http/HttpClientResponse";
 
 import {
   CLI_RELEASE_CHECKSUMS_FILE,
@@ -114,6 +117,7 @@ export class PinnedRuntimePreflightBlockedError extends Schema.TaggedError<Pinne
   {
     version: Schema.String,
     reason: Schema.String,
+    untilRestart: Schema.optional(Schema.Boolean),
   },
 ) {
   override get message(): string {
@@ -156,6 +160,8 @@ const isTransientDownloadFailure = (
   if (error._tag === "TimeoutError") return true;
   // Body bytes are read raw, so a DecodeError is a body that failed after the host answered.
   if (error.reason._tag === "DecodeError") return true;
+  // DNS and connection failures carry no response, and often clear within seconds.
+  if (error.reason._tag === "TransportError") return true;
   const status = error.response?.status;
   return status !== undefined && (status >= 500 || status === 429 || status === 408);
 };

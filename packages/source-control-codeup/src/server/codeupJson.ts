@@ -1,11 +1,9 @@
-import {
-  NonNegativeInt,
-  PositiveInt,
-  TrimmedNonEmptyString,
-  type PullRequestCheck,
-  type PullRequestComment,
-  type PullRequestReviewThread,
-} from "@t3tools/contracts";
+import { NonNegativeInt, PositiveInt, TrimmedNonEmptyString } from "@t3tools/contracts/baseSchemas";
+import type {
+  PullRequestCheck,
+  PullRequestComment,
+  PullRequestReviewThread,
+} from "@t3tools/contracts/pullRequest";
 import { quoteGitPatchPath } from "@t3tools/shared/gitPatchPath";
 import * as Schema from "effect/Schema";
 import { codeupRepositoryUrl } from "../shared/repository.ts";

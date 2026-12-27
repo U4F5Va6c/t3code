@@ -1,10 +1,10 @@
+import { TrimmedNonEmptyString } from "@t3tools/contracts/baseSchemas";
 import {
   IssueTrackerKind,
-  TrimmedNonEmptyString,
   type IssueActor,
   type IssueCapabilities,
   type IssueState,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/issue";
 import {
   IssueTrackerError,
   type StandaloneIssueTrackerApi,

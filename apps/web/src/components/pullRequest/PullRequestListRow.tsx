@@ -2,7 +2,7 @@ import type {
   PullRequestActor,
   PullRequestMergeability,
   PullRequestState,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/pullRequest";
 import type { ReactNode } from "react";
 import { sourceControlActorLabel } from "@t3tools/client-runtime/source-control-clients";
 
